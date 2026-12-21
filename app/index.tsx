@@ -1,9 +1,8 @@
 import { useCallback, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl, Modal } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { HelpSupportCard } from '../src/components/HelpSupportCard';
 import { StatCard } from '../src/components/StatCard';
 import {
   getDashboardStats,
@@ -15,7 +14,12 @@ import {
 } from '../src/db/repository';
 import { theme } from '../src/constants/theme';
 import { DEFAULT_SHOP, formatQuantity, loadShopProfile } from '../src/services/invoice';
-import { getSyncStatus, syncWithCloud, type SyncStatus } from '../src/services/sync';
+import {
+  getReadDeveloperMessageIds,
+  listDeveloperMessages,
+  markDeveloperMessagesRead,
+  type DeveloperMessage,
+} from '../src/services/notifications';
 import type { Product } from '../src/types';
 
 export default function Dashboard() {
@@ -28,29 +32,32 @@ export default function Dashboard() {
   const [businessName, setBusinessName] = useState('');
   const [shopPan, setShopPan] = useState('');
   const [shopGstin, setShopGstin] = useState('');
-  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
-  const [syncing, setSyncing] = useState(false);
+  const [devMessages, setDevMessages] = useState<DeveloperMessage[]>([]);
+  const [readMsgIds, setReadMsgIds] = useState<Set<string>>(new Set());
+  const [notifOpen, setNotifOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
-    const [s, p, c, bills, rep, shop, sync] = await Promise.all([
+    const [s, p, c, bills, rep, shop, msgs, readIds] = await Promise.all([
       getDashboardStats(),
       listProducts(),
       listCustomers(),
       listSales(),
       getReportsSummary(),
       loadShopProfile(),
-      getSyncStatus(),
+      listDeveloperMessages(),
+      getReadDeveloperMessageIds(),
     ]);
     setStats(s);
-    setLowProducts(p.filter((x) => x.stock <= x.lowStockAt).slice(0, 4));
+    setLowProducts(p.filter((x) => x.stock <= x.lowStockAt));
     setCustomerCount(c.length);
     setRecentBills(bills.slice(0, 3));
     setCreditDue(rep.creditDueTotal);
     setBusinessName(shop.name && shop.name !== DEFAULT_SHOP.name ? shop.name.trim() : '');
     setShopPan((shop.pan ?? '').trim());
     setShopGstin((shop.gstin ?? '').trim());
-    setSyncStatus(sync);
+    setDevMessages(msgs);
+    setReadMsgIds(readIds);
   }, []);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -61,33 +68,21 @@ export default function Dashboard() {
     setRefreshing(false);
   };
 
-  const handleSyncPress = async () => {
-    if (!syncStatus?.configured || !syncStatus.signedIn) {
-      router.push('/settings');
-      return;
-    }
-    setSyncing(true);
-    try {
-      const result = await syncWithCloud();
-      await load();
-      Alert.alert('Cloud synced', `Pushed ${result.pushed} change(s) and refreshed ${result.pulled} record(s).`);
-    } catch (e: any) {
-      Alert.alert('Sync failed', e?.message || 'Please check your internet connection and Supabase settings.');
-    } finally {
-      setSyncing(false);
+  const unreadDevMessages = devMessages.filter((m) => !readMsgIds.has(m.id));
+  const totalBadgeCount = lowProducts.length + unreadDevMessages.length;
+
+  const openNotifications = async () => {
+    setNotifOpen(true);
+    if (unreadDevMessages.length > 0) {
+      const ids = devMessages.map((m) => m.id);
+      await markDeveloperMessagesRead(ids);
+      setReadMsgIds(new Set([...readMsgIds, ...ids]));
     }
   };
 
   const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const displayBusiness = businessName || 'VyapaarFlow';
   const avatarLetter = displayBusiness.slice(0, 1).toUpperCase();
-
-  let syncLabel = 'Offline mode';
-  if (syncStatus?.configured && !syncStatus.signedIn) {
-    syncLabel = 'Sign in to sync';
-  } else if (syncStatus?.signedIn) {
-    syncLabel = syncStatus.pendingCount > 0 ? `${syncStatus.pendingCount} pending sync` : 'Cloud synced';
-  }
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -111,15 +106,25 @@ export default function Dashboard() {
                   <Text style={styles.recordBadgeText}>GST: {shopGstin}</Text>
                 </View>
               ) : null}
-              <TouchableOpacity style={styles.syncPill} onPress={handleSyncPress} disabled={syncing}>
-                <View style={[styles.syncDot, syncStatus?.signedIn ? styles.syncDotOnline : styles.syncDotLocal]} />
-                <Text style={styles.syncText}>{syncing ? 'Syncing...' : syncLabel}</Text>
-              </TouchableOpacity>
             </View>
           </View>
-          <TouchableOpacity style={styles.avatar} onPress={() => router.push('/settings')}>
-            <Text style={styles.avatarText}>{avatarLetter}</Text>
-          </TouchableOpacity>
+
+          <View style={styles.topRight}>
+            <TouchableOpacity style={styles.bellBtn} onPress={openNotifications} accessibilityLabel="Notifications">
+              <Ionicons name="notifications-outline" size={22} color={theme.colors.primaryDark} />
+              {totalBadgeCount > 0 && (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>
+                    {totalBadgeCount > 9 ? '9+' : String(totalBadgeCount)}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.avatar} onPress={() => router.push('/settings')}>
+              <Text style={styles.avatarText}>{avatarLetter}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.salesCard}>
@@ -148,25 +153,39 @@ export default function Dashboard() {
 
         <Text style={styles.sectionTitle}>Business overview</Text>
         <View style={styles.grid}>
-          <StatCard label="Products" value={String(stats.totalProducts)} detail="In catalogue" icon="cube-outline" />
+          <StatCard
+            label="Products"
+            value={String(stats.totalProducts)}
+            detail="Tap to view catalogue"
+            icon="cube-outline"
+            onPress={() => router.push({ pathname: '/products', params: { filter: 'all' } })}
+          />
           <StatCard
             label="Low stock"
             value={String(stats.lowStock)}
-            detail={stats.lowStock > 0 ? 'Restock soon' : 'All healthy'}
+            detail={stats.lowStock > 0 ? 'Tap to restock' : 'All healthy'}
             icon="alert-circle-outline"
             tone={stats.lowStock > 0 ? 'warning' : 'success'}
             accent
+            onPress={() => router.push({ pathname: '/products', params: { filter: 'low' } })}
           />
         </View>
         <View style={styles.grid}>
           <StatCard
             label="Udhar due"
             value={money(creditDue)}
-            detail="Pending credit"
+            detail="Tap to view credit bills"
             icon="wallet-outline"
             tone={creditDue > 0 ? 'warning' : 'success'}
+            onPress={() => router.push({ pathname: '/bills', params: { mode: 'credit' } })}
           />
-          <StatCard label="Customers" value={String(customerCount)} detail="Saved directory" icon="people-outline" />
+          <StatCard
+            label="Customers"
+            value={String(customerCount)}
+            detail="Tap to open directory"
+            icon="people-outline"
+            onPress={() => router.push('/customers')}
+          />
         </View>
 
         <Text style={styles.sectionTitle}>Quick actions</Text>
@@ -208,13 +227,17 @@ export default function Dashboard() {
 
         <View style={[styles.sectionRow, { marginTop: 18 }]}>
           <Text style={styles.sectionTitle}>Stock alerts</Text>
-          <TouchableOpacity onPress={() => router.push('/products')}>
+          <TouchableOpacity onPress={() => router.push({ pathname: '/products', params: { filter: 'low' } })}>
             <Text style={styles.viewAll}>Manage</Text>
           </TouchableOpacity>
         </View>
         {lowProducts.length ? (
-          lowProducts.map((p) => (
-            <TouchableOpacity key={p.id} style={styles.alert} onPress={() => router.push('/products')}>
+          lowProducts.slice(0, 4).map((p) => (
+            <TouchableOpacity
+              key={p.id}
+              style={styles.alert}
+              onPress={() => router.push({ pathname: '/products', params: { filter: 'low' } })}
+            >
               <View style={styles.alertDot} />
               <Text style={styles.alertName}>{p.name}</Text>
               <Text style={styles.alertText}>
@@ -229,11 +252,95 @@ export default function Dashboard() {
             <Text style={styles.emptyText}>Products running low will appear here automatically.</Text>
           </View>
         )}
-        <View style={{ marginTop: 18 }}>
-          <HelpSupportCard shopName={businessName} />
-        </View>
         <View style={{ height: 24 }} />
       </ScrollView>
+
+      <Modal visible={notifOpen} transparent animationType="slide" onRequestClose={() => setNotifOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalKicker}>ALERTS & UPDATES</Text>
+                <Text style={styles.modalTitle}>Notifications</Text>
+              </View>
+              <TouchableOpacity style={styles.closeBtn} onPress={() => setNotifOpen(false)}>
+                <Ionicons name="close" size={20} color={theme.colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false}>
+              <Text style={styles.notifSection}>Stock alerts ({lowProducts.length})</Text>
+              {lowProducts.length > 0 ? (
+                lowProducts.map((p) => (
+                  <TouchableOpacity
+                    key={p.id}
+                    style={styles.notifItem}
+                    onPress={() => {
+                      setNotifOpen(false);
+                      router.push({ pathname: '/products', params: { filter: 'low' } });
+                    }}
+                  >
+                    <View style={[styles.notifIcon, { backgroundColor: theme.colors.amberSoft }]}>
+                      <Ionicons name="warning-outline" size={17} color={theme.colors.warning} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.notifTitle}>{p.name}</Text>
+                      <Text style={styles.notifBody}>
+                        Only {formatQuantity(p.stock)} {p.unit} left (alert at {formatQuantity(p.lowStockAt)} {p.unit}). Tap to restock.
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ))
+              ) : (
+                <View style={styles.notifEmpty}>
+                  <Text style={styles.notifBody}>All products have healthy stock levels.</Text>
+                </View>
+              )}
+
+              <Text style={[styles.notifSection, { marginTop: 14 }]}>
+                Developer messages ({devMessages.length})
+              </Text>
+              {devMessages.map((msg) => {
+                const isAlert = msg.level === 'alert';
+                const isUpdate = msg.level === 'update';
+                return (
+                  <View key={msg.id} style={styles.notifItem}>
+                    <View
+                      style={[
+                        styles.notifIcon,
+                        {
+                          backgroundColor: isAlert
+                            ? theme.colors.peach
+                            : isUpdate
+                            ? theme.colors.sageSoft
+                            : '#EAF2FB',
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isAlert ? 'megaphone-outline' : isUpdate ? 'sparkles-outline' : 'information-circle-outline'}
+                        size={17}
+                        color={isAlert ? theme.colors.danger : isUpdate ? theme.colors.primaryDark : '#2B6CB0'}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.notifTitle}>{msg.title}</Text>
+                      <Text style={styles.notifBody}>{msg.body}</Text>
+                      <Text style={styles.notifDate}>
+                        {new Date(msg.createdAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -270,11 +377,10 @@ const styles = StyleSheet.create({
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   recordBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: theme.colors.sageSoft, borderWidth: 1, borderColor: '#D6E2D0', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
   recordBadgeText: { fontSize: 10, fontWeight: '800', color: theme.colors.primaryDark },
-  syncPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, gap: 5 },
-  syncDot: { width: 7, height: 7, borderRadius: 4 },
-  syncDotOnline: { backgroundColor: theme.colors.success },
-  syncDotLocal: { backgroundColor: theme.colors.warning },
-  syncText: { fontSize: 10, fontWeight: '700', color: theme.colors.text },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  bellBtn: { width: 44, height: 44, borderRadius: 14, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, alignItems: 'center', justifyContent: 'center', ...theme.shadow },
+  bellBadge: { position: 'absolute', top: -4, right: -4, minWidth: 19, height: 19, borderRadius: 999, backgroundColor: theme.colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderWidth: 1.5, borderColor: theme.colors.background },
+  bellBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '900' },
   avatar: { width: 46, height: 46, borderRadius: 15, backgroundColor: theme.colors.primaryDark, alignItems: 'center', justifyContent: 'center', ...theme.shadow },
   avatarText: { fontSize: 19, fontWeight: '900', color: '#FFFFFF' },
   salesCard: { backgroundColor: theme.colors.primaryDark, borderRadius: theme.radius.xl, padding: 20, marginBottom: 22, ...theme.shadow },
@@ -307,4 +413,17 @@ const styles = StyleSheet.create({
   empty: { backgroundColor: theme.colors.surface, borderRadius: 16, padding: 18, alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border },
   emptyTitle: { fontSize: 14, fontWeight: '700', color: theme.colors.text, marginTop: 7 },
   emptyText: { fontSize: 11, color: theme.colors.muted, marginTop: 4, textAlign: 'center' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(30, 36, 28, 0.45)', justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: theme.colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 28, borderTopWidth: 1, borderColor: theme.colors.border },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  modalKicker: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2, color: theme.colors.primary },
+  modalTitle: { fontSize: 22, fontWeight: '900', color: theme.colors.text, marginTop: 2 },
+  closeBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, alignItems: 'center', justifyContent: 'center' },
+  notifSection: { fontSize: 12, fontWeight: '800', color: theme.colors.muted, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 },
+  notifItem: { backgroundColor: theme.colors.surface, borderRadius: 15, padding: 13, borderWidth: 1, borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'flex-start', gap: 11, marginBottom: 8 },
+  notifIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  notifTitle: { fontSize: 13, fontWeight: '800', color: theme.colors.text },
+  notifBody: { fontSize: 12, color: theme.colors.muted, lineHeight: 17, marginTop: 3 },
+  notifDate: { fontSize: 10, color: theme.colors.muted, marginTop: 5 },
+  notifEmpty: { backgroundColor: theme.colors.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: theme.colors.border },
 });

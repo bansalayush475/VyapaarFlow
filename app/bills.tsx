@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
 import {
@@ -47,8 +47,25 @@ const dateLabel = (value: string) =>
 const MODES: ('all' | Sale['paymentMode'])[] = ['all', 'cash', 'upi', 'card', 'credit'];
 
 export default function BillsScreen() {
+  const params = useLocalSearchParams<{ mode?: string }>();
   const [query, setQuery] = useState('');
-  const [modeFilter, setModeFilter] = useState<'all' | Sale['paymentMode']>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | Sale['paymentMode']>(
+    params.mode === 'credit' || params.mode === 'cash' || params.mode === 'upi' || params.mode === 'card'
+      ? params.mode
+      : 'all'
+  );
+
+  useEffect(() => {
+    if (
+      params.mode === 'all' ||
+      params.mode === 'credit' ||
+      params.mode === 'cash' ||
+      params.mode === 'upi' ||
+      params.mode === 'card'
+    ) {
+      setModeFilter(params.mode);
+    }
+  }, [params.mode]);
   const [rows, setRows] = useState<SaleHistoryItem[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, SaleDetail>>({});

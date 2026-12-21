@@ -1,25 +1,19 @@
 import { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Alert, Share } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Share } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '../src/constants/theme';
 import { getReportsSummary, type ReportsSummary } from '../src/db/repository';
 import { formatQuantity, loadShopProfile } from '../src/services/invoice';
-import { getSyncStatus, syncWithCloud, type SyncStatus } from '../src/services/sync';
 
 const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export default function Reports() {
-  const router = useRouter();
   const [summary, setSummary] = useState<ReportsSummary | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => {
-    const [rep, sync] = await Promise.all([getReportsSummary(), getSyncStatus()]);
-    setSummary(rep);
-    setSyncStatus(sync);
+    setSummary(await getReportsSummary());
   }, []);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -28,23 +22,6 @@ export default function Reports() {
     setRefreshing(true);
     await load();
     setRefreshing(false);
-  };
-
-  const handleSync = async () => {
-    if (!syncStatus?.configured || !syncStatus.signedIn) {
-      router.push('/settings');
-      return;
-    }
-    setSyncing(true);
-    try {
-      const res = await syncWithCloud();
-      await load();
-      Alert.alert('Cloud synced', `Pushed ${res.pushed} change(s) and refreshed ${res.pulled} record(s).`);
-    } catch (e: any) {
-      Alert.alert('Sync failed', e?.message || 'Please check your Supabase settings.');
-    } finally {
-      setSyncing(false);
-    }
   };
 
   const handleShareReport = async () => {
@@ -73,7 +50,7 @@ export default function Reports() {
           <View style={{ flex: 1 }}>
             <Text style={s.kicker}>KNOW YOUR BUSINESS</Text>
             <Text style={s.title}>Reports</Text>
-            <Text style={s.sub}>Sales, Udhar due, profit estimates, and cloud sync.</Text>
+            <Text style={s.sub}>Sales, Udhar due, profit estimates, and inventory value.</Text>
           </View>
           <TouchableOpacity style={s.shareSummaryBtn} onPress={handleShareReport}>
             <Text style={s.shareSummaryText}>Share</Text>
@@ -151,29 +128,6 @@ export default function Reports() {
             <Text style={s.rowLabel}>Stock selling value</Text>
             <Text style={s.rowValue}>{money(summary?.stockValuation ?? 0)}</Text>
           </View>
-        </View>
-
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Shop Cloud Sync</Text>
-          <Text style={s.body}>
-            {syncStatus?.signedIn
-              ? `Signed in as ${syncStatus.email} · ${syncStatus.pendingCount} pending change(s).`
-              : syncStatus?.configured
-              ? 'Sign in to your Shop Cloud Account in Settings to back up and sync this shop.'
-              : 'Offline mode active. Cloud sync will activate once central Supabase credentials are set in .env.'}
-          </Text>
-          {syncStatus?.lastSyncedAt && (
-            <Text style={s.meta}>Last synced: {new Date(syncStatus.lastSyncedAt).toLocaleString('en-IN')}</Text>
-          )}
-          <TouchableOpacity style={s.syncBtn} onPress={handleSync} disabled={syncing}>
-            <Text style={s.syncBtnText}>
-              {syncing
-                ? 'Syncing...'
-                : syncStatus?.signedIn
-                ? 'Sync now'
-                : 'Open Shop Cloud Account'}
-            </Text>
-          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>

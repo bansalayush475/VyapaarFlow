@@ -114,3 +114,19 @@ alter table public.sync_events enable row level security;
 drop policy if exists "Shops manage own sync events" on public.sync_events;
 create policy "Shops manage own sync events" on public.sync_events
   for all using (auth.uid() = shop_id) with check (auth.uid() = shop_id);
+
+-- Developer announcements / messages shown in the Home notification bell.
+-- Insert rows from Supabase Table Editor or SQL Editor to notify all shop owners:
+-- insert into public.developer_messages (id, title, body, level) values ('msg-1', 'New Update', 'Backup & PDF sharing improvements are live!', 'update');
+create table if not exists public.developer_messages (
+  id text primary key,
+  title text not null,
+  body text not null,
+  level text not null default 'info' check (level in ('info','update','alert')),
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table public.developer_messages enable row level security;
+drop policy if exists "Anyone can read active developer messages" on public.developer_messages;
+create policy "Anyone can read active developer messages" on public.developer_messages
+  for select using (active = true);

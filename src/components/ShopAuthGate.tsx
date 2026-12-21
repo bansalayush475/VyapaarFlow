@@ -15,7 +15,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../constants/theme';
-import { HelpSupportCard } from './HelpSupportCard';
 import { DEFAULT_SHOP, SHOP_STORAGE_KEY, type InvoiceShop } from '../services/invoice';
 import {
   clearEmailJsOtp,
@@ -488,8 +487,6 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
               </View>
             ) : null}
           </View>
-
-          <HelpSupportCard shopName={businessName} compact />
 
           <View style={s.trustFoot}>
             <Ionicons name="shield-checkmark-outline" size={15} color={theme.colors.primaryDark} />

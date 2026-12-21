@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, Alert } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { deleteProduct, listProducts, saveProduct } from '../src/db/repository';
@@ -13,9 +13,15 @@ const CATEGORIES = ['General', 'Grocery', 'Dairy', 'Snacks', 'Beverages', 'Other
 const UNITS = ['pcs', 'kg', 'g', 'litre', 'ml', 'box'];
 
 export default function Products() {
+  const params = useLocalSearchParams<{ filter?: string }>();
   const [items, setItems] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'low'>('all');
+  const [filter, setFilter] = useState<'all' | 'low'>(params.filter === 'low' ? 'low' : 'all');
+
+  useEffect(() => {
+    if (params.filter === 'low') setFilter('low');
+    else if (params.filter === 'all') setFilter('all');
+  }, [params.filter]);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
