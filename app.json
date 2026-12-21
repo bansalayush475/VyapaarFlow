@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "VyapaarFlow",
+    "slug": "vyapaarflow",
+    "scheme": "vyapaarflow",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F6F4ED"
+    },
+    "android": {
+      "package": "com.ayushbansal.vyapaarflow",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#233B29"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite"
+    ]
+  }
+}

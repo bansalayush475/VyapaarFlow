@@ -1,0 +1,395 @@
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { theme } from '../src/constants/theme';
+import {
+  getSaleDetail,
+  listSales,
+  markSalePaid,
+  type SaleDetail,
+  type SaleHistoryItem,
+} from '../src/db/repository';
+import {
+  createInvoicePdf,
+  formatQuantity,
+  loadShopProfile,
+  openInvoicePdf,
+  printInvoicePdf,
+  shareInvoiceOnWhatsApp,
+} from '../src/services/invoice';
+import { tryBackgroundSync } from '../src/services/sync';
+import type { Sale } from '../src/types';
+
+const money = (n: number) => `₹${Number(n || 0).toFixed(2)}`;
+const dateLabel = (value: string) =>
+  new Date(value).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+const MODES: ('all' | Sale['paymentMode'])[] = ['all', 'cash', 'upi', 'card', 'credit'];
+
+export default function BillsScreen() {
+  const [query, setQuery] = useState('');
+  const [modeFilter, setModeFilter] = useState<'all' | Sale['paymentMode']>('all');
+  const [rows, setRows] = useState<SaleHistoryItem[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [details, setDetails] = useState<Record<string, SaleDetail>>({});
+  const [loading, setLoading] = useState(true);
+  const [sharing, setSharing] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [waModalBill, setWaModalBill] = useState<SaleHistoryItem | null>(null);
+  const [waPhone, setWaPhone] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setRows(await listSales(query));
+      setError('');
+    } catch {
+      setError('Could not load bills. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [query]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const toggleExpand = async (id: string) => {
+    if (expandedId === id) {
+      setExpandedId(null);
+      return;
+    }
+    setExpandedId(id);
+    if (!details[id]) {
+      const detail = await getSaleDetail(id);
+      if (detail) setDetails((prev) => ({ ...prev, [id]: detail }));
+    }
+  };
+
+  const openOldBillPdf = async (id: string) => {
+    setSharing(id);
+    setError('');
+    try {
+      const [detail, shop] = await Promise.all([getSaleDetail(id), loadShopProfile()]);
+      if (!detail) throw new Error('This bill could not be found.');
+      await openInvoicePdf(detail.sale, detail.lines, shop, detail.customerPhone, detail.customerAddress);
+    } catch (e: any) {
+      const msg = e?.message || 'Unable to open invoice PDF.';
+      setError(msg);
+      Alert.alert('PDF unavailable', msg);
+    } finally {
+      setSharing(null);
+    }
+  };
+
+  const shareOldBill = async (id: string) => {
+    setSharing(id);
+    setError('');
+    try {
+      const [detail, shop] = await Promise.all([getSaleDetail(id), loadShopProfile()]);
+      if (!detail) throw new Error('This bill could not be found.');
+      await createInvoicePdf(detail.sale, detail.lines, shop, detail.customerPhone, detail.customerAddress);
+    } catch (e: any) {
+      const msg = e?.message || 'Unable to share invoice PDF.';
+      setError(msg);
+      Alert.alert('PDF unavailable', msg);
+    } finally {
+      setSharing(null);
+    }
+  };
+
+  const printOldBill = async (id: string) => {
+    setSharing(id);
+    setError('');
+    try {
+      const [detail, shop] = await Promise.all([getSaleDetail(id), loadShopProfile()]);
+      if (!detail) throw new Error('This bill could not be found.');
+      await printInvoicePdf(detail.sale, detail.lines, shop, detail.customerPhone, detail.customerAddress);
+    } catch (e: any) {
+      Alert.alert('Print unavailable', e?.message || 'Unable to open print preview.');
+    } finally {
+      setSharing(null);
+    }
+  };
+
+  const sendBillToWhatsApp = async (billId: string, phoneOverride?: string) => {
+    setSharing(billId);
+    setError('');
+    try {
+      const [detail, shop] = await Promise.all([getSaleDetail(billId), loadShopProfile()]);
+      if (!detail) throw new Error('This bill could not be found.');
+      await shareInvoiceOnWhatsApp(detail.sale, detail.lines, shop, phoneOverride ?? detail.customerPhone);
+      setWaModalBill(null);
+    } catch (e: any) {
+      Alert.alert('WhatsApp unavailable', e?.message || 'Could not open WhatsApp.');
+    } finally {
+      setSharing(null);
+    }
+  };
+
+  const openWhatsAppPrompt = (item: SaleHistoryItem) => {
+    if (item.customerPhone.trim()) {
+      sendBillToWhatsApp(item.id, item.customerPhone);
+      return;
+    }
+    setWaPhone('');
+    setWaModalBill(item);
+  };
+
+  const settleCreditBill = (item: SaleHistoryItem) => {
+    const settle = async (mode: 'cash' | 'upi' | 'card') => {
+      await markSalePaid(item.id, mode);
+      setDetails((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      await load();
+      tryBackgroundSync();
+    };
+    Alert.alert('Settle Credit (Udhar) Bill', `Mark ${item.invoiceNo} (${money(item.total)}) as paid via:`, [
+      { text: 'Cash', onPress: () => settle('cash') },
+      { text: 'UPI', onPress: () => settle('upi') },
+      { text: 'Card', onPress: () => settle('card') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
+  const filteredRows = rows.filter((r) => modeFilter === 'all' || r.paymentMode === modeFilter);
+
+  const renderItem = ({ item }: { item: SaleHistoryItem }) => {
+    const isExpanded = expandedId === item.id;
+    const detail = details[item.id];
+    return (
+      <View style={styles.card}>
+        <Pressable style={styles.cardTop} onPress={() => toggleExpand(item.id)}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.invoice}>{item.invoiceNo}</Text>
+            <Text style={styles.customer}>{item.customerName || 'Walk-in Customer'}</Text>
+            <Text style={styles.meta}>
+              {dateLabel(item.createdAt)}
+              {item.customerPhone ? ` · ${item.customerPhone}` : ''}
+            </Text>
+          </View>
+          <View style={styles.amountBox}>
+            <Text style={styles.amount}>{money(item.total)}</Text>
+            <Text style={[styles.payment, item.paymentMode === 'credit' && { color: theme.colors.warning }]}>
+              {item.paymentMode.toUpperCase()}
+            </Text>
+            <Text style={styles.expandHint}>{isExpanded ? 'Hide items ▲' : 'View items ▼'}</Text>
+          </View>
+        </Pressable>
+
+        {isExpanded && detail && (
+          <View style={styles.detailBox}>
+            {detail.lines.map((l, idx) => (
+              <View key={`${l.product.id}-${idx}`} style={styles.detailRow}>
+                <Text style={styles.detailName}>
+                  {l.product.name} ({formatQuantity(l.quantity)} {l.product.unit} × {money(l.product.sellingPrice)})
+                </Text>
+                <Text style={styles.detailAmt}>{money(l.product.sellingPrice * l.quantity)}</Text>
+              </View>
+            ))}
+            {detail.sale.discount > 0 && (
+              <View style={styles.detailRow}>
+                <Text style={styles.meta}>Discount</Text>
+                <Text style={styles.meta}>−{money(detail.sale.discount)}</Text>
+              </View>
+            )}
+            {detail.sale.tax > 0 && (
+              <View style={styles.detailRow}>
+                <Text style={styles.meta}>Tax / GST</Text>
+                <Text style={styles.meta}>{money(detail.sale.tax)}</Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        <View style={styles.cardBottom}>
+          <View style={styles.leftFoot}>
+            <Text style={styles.itemCount}>
+              {item.itemCount} line{item.itemCount === 1 ? '' : 's'}
+            </Text>
+            {item.paymentMode === 'credit' && (
+              <Pressable onPress={() => settleCreditBill(item)}>
+                <Text style={styles.settleLink}>Mark Paid</Text>
+              </Pressable>
+            )}
+          </View>
+          <View style={styles.actions}>
+            <Pressable style={styles.waButton} onPress={() => openWhatsAppPrompt(item)} disabled={sharing === item.id}>
+              <Ionicons name="logo-whatsapp" size={14} color="#fff" />
+              <Text style={styles.shareText}>WhatsApp</Text>
+            </Pressable>
+            <Pressable style={styles.printButton} onPress={() => shareOldBill(item.id)} disabled={sharing === item.id}>
+              <Ionicons name="share-outline" size={14} color={theme.colors.primaryDark} />
+            </Pressable>
+            <Pressable style={styles.printButton} onPress={() => printOldBill(item.id)} disabled={sharing === item.id}>
+              <Ionicons name="print-outline" size={14} color={theme.colors.primaryDark} />
+            </Pressable>
+            <Pressable style={styles.shareButton} onPress={() => openOldBillPdf(item.id)} disabled={sharing === item.id}>
+              {sharing === item.id ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Ionicons name="document-text-outline" size={15} color="#fff" />
+              )}
+              <Text style={styles.shareText}>{sharing === item.id ? 'Opening' : 'PDF'}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.kicker}>SALES RECORDS</Text>
+        <Text style={styles.title}>Bill history</Text>
+        <Text style={styles.subtitle}>Tap a bill to inspect items, print, or share via PDF / WhatsApp.</Text>
+      </View>
+      <View style={styles.searchWrap}>
+        <Ionicons name="search-outline" size={19} color={theme.colors.muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search invoice number or customer"
+          placeholderTextColor={theme.colors.muted}
+          style={styles.search}
+        />
+        {query.length > 0 && (
+          <Pressable onPress={() => setQuery('')}>
+            <Ionicons name="close-circle" size={18} color={theme.colors.muted} />
+          </Pressable>
+        )}
+      </View>
+      <View style={styles.chips}>
+        {MODES.map((m) => (
+          <Pressable key={m} style={[styles.chip, modeFilter === m && styles.chipActive]} onPress={() => setModeFilter(m)}>
+            <Text style={[styles.chipText, modeFilter === m && { color: '#FFF' }]}>{m.toUpperCase()}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {loading && rows.length === 0 ? (
+        <ActivityIndicator style={{ marginTop: 40 }} color={theme.colors.primary} />
+      ) : (
+        <FlatList
+          data={filteredRows}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={filteredRows.length ? styles.list : styles.emptyList}
+          refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={theme.colors.primary} />}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="receipt-outline" size={38} color={theme.colors.muted} />
+              <Text style={styles.emptyTitle}>No bills found</Text>
+              <Text style={styles.emptyText}>
+                {query || modeFilter !== 'all'
+                  ? 'Try clearing the search or payment filter.'
+                  : 'Completed bills will appear here automatically.'}
+              </Text>
+            </View>
+          }
+        />
+      )}
+
+      <Modal visible={Boolean(waModalBill)} transparent animationType="fade" onRequestClose={() => setWaModalBill(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Send {waModalBill?.invoiceNo} on WhatsApp</Text>
+            <Text style={styles.modalSub}>Enter the customer's WhatsApp number, or leave blank to pick a contact in WhatsApp.</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={waPhone}
+              onChangeText={setWaPhone}
+              placeholder="Customer WhatsApp number (optional)"
+              placeholderTextColor={theme.colors.muted}
+              keyboardType="phone-pad"
+            />
+            <TouchableOpacity
+              style={styles.modalPrimary}
+              onPress={() => waModalBill && sendBillToWhatsApp(waModalBill.id, waPhone)}
+            >
+              <Ionicons name="logo-whatsapp" size={16} color="#FFF" />
+              <Text style={styles.modalPrimaryText}>Open WhatsApp</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.modalCancel} onPress={() => setWaModalBill(null)}>
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.colors.background },
+  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14 },
+  kicker: { fontSize: 10, color: theme.colors.primary, fontWeight: '800', letterSpacing: 1.2 },
+  title: { fontSize: 28, fontWeight: '800', color: theme.colors.text, marginTop: 5 },
+  subtitle: { fontSize: 12, color: theme.colors.muted, marginTop: 4 },
+  searchWrap: { marginHorizontal: 18, marginBottom: 10, paddingHorizontal: 13, height: 48, borderRadius: 14, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  search: { flex: 1, color: theme.colors.text, fontSize: 13 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginHorizontal: 18, marginBottom: 12 },
+  chip: { paddingVertical: 6, paddingHorizontal: 11, borderRadius: 999, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border },
+  chipActive: { backgroundColor: theme.colors.primaryDark, borderColor: theme.colors.primaryDark },
+  chipText: { fontSize: 10, fontWeight: '800', color: theme.colors.text },
+  list: { paddingHorizontal: 16, paddingBottom: 18 },
+  card: { backgroundColor: theme.colors.surface, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.border, padding: 15, marginBottom: 11 },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start' },
+  invoice: { fontSize: 12, fontWeight: '800', color: theme.colors.primaryDark },
+  customer: { fontSize: 16, fontWeight: '800', color: theme.colors.text, marginTop: 5 },
+  meta: { fontSize: 11, color: theme.colors.muted, marginTop: 4 },
+  amountBox: { alignItems: 'flex-end' },
+  amount: { fontSize: 17, fontWeight: '900', color: theme.colors.text },
+  payment: { fontSize: 9, fontWeight: '800', color: theme.colors.primary, marginTop: 4 },
+  expandHint: { fontSize: 10, color: theme.colors.muted, marginTop: 4 },
+  detailBox: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, gap: 5 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  detailName: { flex: 1, fontSize: 12, color: theme.colors.text },
+  detailAmt: { fontSize: 12, fontWeight: '700', color: theme.colors.text },
+  cardBottom: { marginTop: 13, paddingTop: 11, borderTopWidth: 1, borderTopColor: theme.colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  leftFoot: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  itemCount: { fontSize: 11, color: theme.colors.muted },
+  settleLink: { fontSize: 11, fontWeight: '800', color: theme.colors.warning },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  waButton: { backgroundColor: '#1F7A4D', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  printButton: { backgroundColor: theme.colors.sageSoft, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#DCE5D5' },
+  shareButton: { backgroundColor: theme.colors.primaryDark, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  shareText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  emptyList: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
+  empty: { alignItems: 'center', maxWidth: 260 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: theme.colors.text, marginTop: 12 },
+  emptyText: { fontSize: 12, lineHeight: 18, color: theme.colors.muted, textAlign: 'center', marginTop: 6 },
+  error: { color: theme.colors.danger, marginHorizontal: 20, marginBottom: 8, fontSize: 12 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(37, 42, 34, 0.5)', justifyContent: 'center', padding: 20 },
+  modalCard: { backgroundColor: theme.colors.background, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: theme.colors.border },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: theme.colors.text },
+  modalSub: { fontSize: 12, color: theme.colors.muted, marginTop: 6, marginBottom: 12, lineHeight: 17 },
+  modalInput: { backgroundColor: theme.colors.surface, borderRadius: 11, padding: 13, borderWidth: 1, borderColor: theme.colors.border, color: theme.colors.text, fontSize: 13, marginBottom: 12 },
+  modalPrimary: { backgroundColor: '#1F7A4D', borderRadius: 11, padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  modalPrimaryText: { color: '#FFF', fontWeight: '800', fontSize: 13 },
+  modalCancel: { marginTop: 10, padding: 10, alignItems: 'center' },
+  modalCancelText: { color: theme.colors.muted, fontWeight: '700', fontSize: 13 },
+});
