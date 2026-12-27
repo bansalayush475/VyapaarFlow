@@ -8,12 +8,22 @@ export const SHOP_STORAGE_KEY = 'dukaanease.shopProfile';
 export type InvoiceShop = {
   name: string; address: string; phone?: string; gstin?: string;
   bankName?: string; upiId?: string; accountNo?: string; ifsc?: string; pan?: string;
+  defaultTaxPercent?: number; invoicePrefix?: string; termsText?: string;
 };
+
+export const DEFAULT_INVOICE_TERMS = [
+  '1. Goods once sold will not be taken back or exchanged.',
+  '2. Please check goods and bill before leaving the counter.',
+  '3. Perishable items (dairy, fruits, vegetables) are not returnable.',
+  '4. Prices are inclusive of all charges. E&OE (Errors and Omissions Excepted).',
+  '5. This is a computer-generated invoice. Subject to local jurisdiction.',
+].join('\n');
 
 // These are intentionally editable placeholders. Shop profile settings will populate them later.
 export const DEFAULT_SHOP: InvoiceShop = {
   name: 'YOUR SHOP NAME', address: 'Your shop address, City, PIN',
-  phone: '', gstin: '', bankName: '', upiId: '', accountNo: '', ifsc: '', pan: ''
+  phone: '', gstin: '', bankName: '', upiId: '', accountNo: '', ifsc: '', pan: '',
+  defaultTaxPercent: 0, invoicePrefix: 'INV-', termsText: DEFAULT_INVOICE_TERMS,
 };
 
 /** Load the saved shop profile merged with defaults. */
@@ -155,10 +165,11 @@ export function buildInvoiceHtml(
 <head>
 <meta charset="utf-8">
 <style>
-  @page { size: A4; margin: 14px; }
+  @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 14px; font-size: 11px; background: #fff; }
-  .sheet { border: 1.5px solid #222; width: 100%; }
+  html, body { height: 100%; margin: 0; padding: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 11px; background: #fff; }
+  .sheet { border: 1.5px solid #222; width: 100%; min-height: 277mm; display: flex; flex-direction: column; }
   .shop { text-align: center; padding: 18px 14px 14px; border-bottom: 1.5px solid #222; }
   .shop h1 { font-size: 21px; font-weight: 800; margin: 0 0 6px; letter-spacing: 0.4px; text-transform: uppercase; }
   .shop p { margin: 2px 0; font-size: 11px; color: #222; }
@@ -168,12 +179,12 @@ export function buildInvoiceHtml(
   .meta-col { display: table-cell; vertical-align: top; padding: 9px 12px; line-height: 1.85; font-size: 11.5px; }
   .meta-left { width: 62%; border-right: 1.5px solid #222; }
   .meta-right { width: 38%; }
-  .items { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .items { width: 100%; border-collapse: collapse; table-layout: fixed; flex: 1; }
   .items th { background: #e6e6e6; border-bottom: 1.5px solid #222; border-right: 1.5px solid #222; padding: 7px 8px; text-align: center; font-weight: 700; font-size: 11px; }
   .items th:last-child { border-right: 0; }
   .items td { border-right: 1.5px solid #222; padding: 6px 8px; vertical-align: top; font-size: 11px; }
   .items td:last-child { border-right: 0; }
-  .items tr.spacer td { height: 240px; }
+  .items tr.spacer td { height: 100%; min-height: 180px; }
   .center { text-align: center; }
   .right { text-align: right; }
   .summary { display: table; width: 100%; table-layout: fixed; border-top: 1.5px solid #222; }
@@ -281,11 +292,12 @@ export function buildInvoiceHtml(
 
     <section class="terms">
       <b>Terms &amp; Conditions</b><br/>
-      1. Goods once sold will not be taken back or exchanged.<br/>
-      2. Please check goods and bill before leaving the counter.<br/>
-      3. Perishable items (dairy, fruits, vegetables) are not returnable.<br/>
-      4. Prices are inclusive of all charges. E&amp;OE (Errors and Omissions Excepted).<br/>
-      5. This is a computer-generated invoice. Subject to local jurisdiction.
+      ${(shop.termsText?.trim() || DEFAULT_INVOICE_TERMS)
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => esc(line))
+        .join('<br/>\n      ')}
     </section>
 
     <footer class="thanks">Thank you for shopping at ${esc(shopSignatureName)}!</footer>
@@ -439,4 +451,138 @@ export async function shareInvoiceOnWhatsApp(
     return;
   }
   throw new Error('WhatsApp is not installed on this device.');
+}
+
+export type ReportPdfPayload = {
+  periodLabel: string;
+  totalSales: number;
+  billCount: number;
+  averageBill: number;
+  creditDueTotal: number;
+  estimatedProfit: number;
+  hasCostData: boolean;
+  inventoryValue: number;
+  lowStockCount: number;
+  byPayment: { paymentMode: string; total: number; count: number }[];
+  topProducts: { name: string; qty: number; revenue: number }[];
+};
+
+/** Render a full-page formatted business report HTML document for PDF export. */
+export function buildReportHtml(report: ReportPdfPayload, shop: InvoiceShop = DEFAULT_SHOP): string {
+  const shopName = shop.name && shop.name !== DEFAULT_SHOP.name ? shop.name : 'VyapaarFlow Store';
+  const generatedOn = formatInvoiceDate(new Date().toISOString());
+
+  const paymentRows = report.byPayment.length
+    ? report.byPayment
+        .map(
+          (row) => `
+          <tr>
+            <td>${esc(row.paymentMode.toUpperCase())}</td>
+            <td class="right">${row.count}</td>
+            <td class="right">${money(row.total)}</td>
+          </tr>`
+        )
+        .join('')
+    : '<tr><td colspan="3" class="center">No bills recorded in this period</td></tr>';
+
+  const productRows = report.topProducts.length
+    ? report.topProducts
+        .map(
+          (p, i) => `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td>${esc(p.name)}</td>
+            <td class="right">${esc(formatQuantity(p.qty))}</td>
+            <td class="right">${money(p.revenue)}</td>
+          </tr>`
+        )
+        .join('')
+    : '<tr><td colspan="4" class="center">No product sales in this period</td></tr>';
+
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #1a241c; margin: 0; font-size: 11px; background: #fff; }
+  .sheet { border: 1.5px solid #233b29; padding: 16px; min-height: 272mm; display: flex; flex-direction: column; }
+  .header { border-bottom: 2px solid #233b29; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .header h1 { margin: 0 0 4px; font-size: 20px; color: #233b29; text-transform: uppercase; }
+  .header p { margin: 2px 0; color: #4a554c; font-size: 11px; }
+  .badge { background: #e8efe6; color: #233b29; padding: 6px 10px; border-radius: 6px; font-weight: 700; font-size: 11px; }
+  .grid { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 8px; margin: 0 -8px 14px; }
+  .kpi { display: table-cell; border: 1px solid #d5ddd6; border-radius: 8px; padding: 10px; background: #f8faf8; }
+  .kpi-lbl { font-size: 10px; color: #5b665d; font-weight: 700; text-transform: uppercase; }
+  .kpi-val { font-size: 16px; font-weight: 800; color: #1a241c; margin-top: 4px; }
+  h2 { font-size: 13px; color: #233b29; border-bottom: 1px solid #d5ddd6; padding-bottom: 4px; margin: 14px 0 8px; text-transform: uppercase; letter-spacing: 0.4px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+  th { background: #e8efe6; color: #233b29; text-align: left; padding: 7px 8px; border: 1px solid #cbd5cc; font-size: 11px; }
+  td { padding: 6px 8px; border: 1px solid #dce3dd; font-size: 11px; }
+  .right { text-align: right; }
+  .center { text-align: center; }
+  .footer { margin-top: auto; padding-top: 10px; border-top: 1px solid #d5ddd6; text-align: center; font-size: 10px; color: #5b665d; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <div>
+        <h1>${esc(shopName)}</h1>
+        <p>${esc(shop.address)}</p>
+        ${shop.pan ? `<p>PAN: ${esc(shop.pan)}${shop.gstin ? ` · GSTIN: ${esc(shop.gstin)}` : ''}</p>` : ''}
+      </div>
+      <div class="badge">BUSINESS REPORT · ${esc(report.periodLabel.toUpperCase())}<br/>Generated: ${esc(generatedOn)}</div>
+    </div>
+
+    <div class="grid">
+      <div class="kpi"><div class="kpi-lbl">Total Sales</div><div class="kpi-val">${money(report.totalSales)}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Bills</div><div class="kpi-val">${report.billCount}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Avg Bill</div><div class="kpi-val">${money(report.averageBill)}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Udhar Due</div><div class="kpi-val">${money(report.creditDueTotal)}</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="kpi"><div class="kpi-lbl">Est. Profit</div><div class="kpi-val">${report.hasCostData ? money(report.estimatedProfit) : '—'}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Inventory Value</div><div class="kpi-val">${money(report.inventoryValue)}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Low Stock Items</div><div class="kpi-val">${report.lowStockCount}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Report Period</div><div class="kpi-val">${esc(report.periodLabel)}</div></div>
+    </div>
+
+    <h2>Payment Mode Breakdown</h2>
+    <table>
+      <thead><tr><th>Payment Mode</th><th class="right">Bills</th><th class="right">Total Amount</th></tr></thead>
+      <tbody>${paymentRows}</tbody>
+    </table>
+
+    <h2>Top Selling Products</h2>
+    <table>
+      <thead><tr><th class="center" style="width:44px">#</th><th>Product Name</th><th class="right">Qty Sold</th><th class="right">Revenue</th></tr></thead>
+      <tbody>${productRows}</tbody>
+    </table>
+
+    <div class="footer">Generated by VyapaarFlow · Offline-First Indian Retail Billing &amp; Inventory</div>
+  </div>
+</body>
+</html>`;
+}
+
+/** Generate and share/print the formatted business report PDF. */
+export async function shareReportPdf(report: ReportPdfPayload, shop: InvoiceShop = DEFAULT_SHOP): Promise<void> {
+  const html = buildReportHtml(report, shop);
+  const safeName = `VyapaarFlow-Report-${report.periodLabel.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  if (Platform.OS === 'web') {
+    const Print = await import('expo-print');
+    await Print.printAsync({ html });
+    return;
+  }
+  const { uri } = await prepareInvoicePdfFile(html, safeName);
+  const Sharing = await import('expo-sharing');
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: `Share ${report.periodLabel} Report PDF` });
+    return;
+  }
+  const Print = await import('expo-print');
+  await Print.printAsync({ html });
 }

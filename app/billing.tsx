@@ -403,29 +403,51 @@ export default function Billing() {
         )}
 
         <View style={s.summary}>
+          <Text style={s.section}>Discount &amp; Tax</Text>
+          <View style={s.row}>
+            <View style={s.small}>
+              <Text style={s.meta}>Discount (₹)</Text>
+              <TextInput
+                style={s.input}
+                value={discount}
+                onChangeText={setDiscount}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={theme.colors.muted}
+              />
+            </View>
+            <View style={s.small}>
+              <Text style={s.meta}>Tax (%)</Text>
+              <TextInput
+                style={s.input}
+                value={tax}
+                onChangeText={setTax}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={theme.colors.muted}
+              />
+            </View>
+          </View>
+        </View>
+
+        <View style={s.summary}>
           <Text style={s.section}>Bill summary</Text>
           <View style={s.row}>
             <Text style={s.meta}>Subtotal</Text>
             <Text style={s.amount}>₹{subtotal.toFixed(2)}</Text>
           </View>
-          <View style={s.row}>
-            <TextInput
-              style={[s.input, s.small]}
-              value={discount}
-              onChangeText={setDiscount}
-              keyboardType="decimal-pad"
-              placeholder="Discount ₹"
-              placeholderTextColor={theme.colors.muted}
-            />
-            <TextInput
-              style={[s.input, s.small]}
-              value={tax}
-              onChangeText={setTax}
-              keyboardType="decimal-pad"
-              placeholder="Tax %"
-              placeholderTextColor={theme.colors.muted}
-            />
-          </View>
+          {safeDiscount > 0 && (
+            <View style={s.row}>
+              <Text style={s.meta}>Discount</Text>
+              <Text style={s.amount}>-₹{safeDiscount.toFixed(2)}</Text>
+            </View>
+          )}
+          {(Number(tax) || 0) > 0 && (
+            <View style={s.row}>
+              <Text style={s.meta}>Tax ({tax}%)</Text>
+              <Text style={s.amount}>+₹{((subtotal - safeDiscount) * (Math.max(0, Number(tax) || 0) / 100)).toFixed(2)}</Text>
+            </View>
+          )}
           <View style={s.row}>
             <Text style={s.totalLabel}>Total</Text>
             <Text style={s.total}>₹{total.toFixed(2)}</Text>

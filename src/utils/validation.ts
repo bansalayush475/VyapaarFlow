@@ -22,8 +22,12 @@ export function isValidGstin(value: string): boolean {
   return clean.length === 0 || GSTIN_REGEX.test(clean);
 }
 
-/** Check whether a phone number has at least 10 digits. */
+/** Normalize a 10-digit Indian mobile number (digits only, max 10). */
+export function normalizePhone(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 10);
+}
+
+/** Check whether a mobile number has exactly 10 digits. */
 export function isValidPhone(value: string): boolean {
-  const digits = value.replace(/\D/g, '');
-  return digits.length >= 10 && digits.length <= 15;
+  return normalizePhone(value).length === 10;
 }

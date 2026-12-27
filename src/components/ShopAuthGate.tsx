@@ -25,13 +25,14 @@ import {
 import {
   approveOfflineMode,
   resendVerificationEmail,
+  sendPasswordResetEmail,
   signInShop,
   signOutShop,
   signUpShop,
   syncShopProfileToCloud,
   verifyEmailOtp,
 } from '../services/sync';
-import { isValidGstin, isValidPan, isValidPhone, normalizeGstin, normalizePan } from '../utils/validation';
+import { isValidGstin, isValidPan, isValidPhone, normalizeGstin, normalizePan, normalizePhone } from '../utils/validation';
 
 type Props = {
   mode: 'auth' | 'complete-profile';
@@ -55,6 +56,8 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
   const [upiId, setUpiId] = useState(initialProfile.upiId ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState('');
   const [verifySource, setVerifySource] = useState<'emailjs' | 'supabase' | null>(null);
   const [pendingShopPayload, setPendingShopPayload] = useState<InvoiceShop | null>(null);
@@ -343,14 +346,15 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                   maxLength={10}
                 />
 
-                <Text style={s.label}>Shop Mobile / Phone *</Text>
+                <Text style={s.label}>Shop Mobile / Phone (10 digits) *</Text>
                 <TextInput
                   style={s.input}
                   value={phone}
-                  onChangeText={setPhone}
-                  placeholder="10-digit contact number"
+                  onChangeText={(v) => setPhone(normalizePhone(v))}
+                  placeholder="10-digit mobile number"
                   placeholderTextColor={theme.colors.muted}
                   keyboardType="phone-pad"
+                  maxLength={10}
                 />
 
                 <Text style={s.label}>Shop Address *</Text>
@@ -405,28 +409,77 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                   autoCorrect={false}
                 />
 
-                <Text style={s.label}>Password *</Text>
-                <TextInput
-                  style={s.input}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="Minimum 6 characters"
-                  placeholderTextColor={theme.colors.muted}
-                  secureTextEntry
-                />
+                {!forgotMode && (
+                  <>
+                    <Text style={s.label}>Password *</Text>
+                    <View style={s.passwordWrap}>
+                      <TextInput
+                        style={s.passwordInput}
+                        value={password}
+                        onChangeText={setPassword}
+                        placeholder="Minimum 6 characters"
+                        placeholderTextColor={theme.colors.muted}
+                        secureTextEntry={!showPassword}
+                      />
+                      <TouchableOpacity
+                        style={s.eyeBtn}
+                        onPress={() => setShowPassword((prev) => !prev)}
+                        accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        <Ionicons
+                          name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                          size={20}
+                          color={theme.colors.muted}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+
+                {tab === 'signin' && (
+                  <TouchableOpacity
+                    style={s.forgotBtn}
+                    onPress={() => setForgotMode((prev) => !prev)}
+                    disabled={busy}
+                  >
+                    <Text style={s.forgotText}>
+                      {forgotMode ? 'Back to Sign In' : 'Forgot Password?'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
 
             <TouchableOpacity
               style={[s.primaryBtn, busy && { opacity: 0.7 }]}
               disabled={busy}
-              onPress={
-                mode === 'complete-profile'
-                  ? handleCompleteProfile
-                  : tab === 'signup'
-                  ? handleSignUp
-                  : handleSignIn
-              }
+              onPress={async () => {
+                if (mode === 'complete-profile') {
+                  await handleCompleteProfile();
+                } else if (tab === 'signup') {
+                  await handleSignUp();
+                } else if (forgotMode) {
+                  if (!email.trim()) {
+                    Alert.alert('Email required', 'Enter your registered shop email to reset your password.');
+                    return;
+                  }
+                  setBusy(true);
+                  try {
+                    await sendPasswordResetEmail(email);
+                    Alert.alert(
+                      'Reset link sent',
+                      `Check ${email.trim()} for the password reset link. After signing in, you can also update your password anytime in Settings.`
+                    );
+                    setForgotMode(false);
+                  } catch (e: any) {
+                    Alert.alert('Reset failed', e?.message || 'Could not send reset email.');
+                  } finally {
+                    setBusy(false);
+                  }
+                } else {
+                  await handleSignIn();
+                }
+              }}
             >
               {busy ? (
                 <ActivityIndicator color="#FFF" />
@@ -436,6 +489,8 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                     ? 'Save Shop Record & Continue'
                     : tab === 'signup'
                     ? 'Create Shop Account (Once)'
+                    : forgotMode
+                    ? 'Send Password Reset Email'
                     : 'Sign In to My Shop'}
                 </Text>
               )}
@@ -521,6 +576,11 @@ const s = StyleSheet.create({
   panValid: { color: theme.colors.success },
   input: { backgroundColor: theme.colors.background, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: theme.colors.border, color: theme.colors.text, fontSize: 13, minHeight: 44 },
   inputWarn: { borderColor: theme.colors.warning },
+  passwordWrap: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.background, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border, minHeight: 44 },
+  passwordInput: { flex: 1, paddingHorizontal: 12, paddingVertical: 11, color: theme.colors.text, fontSize: 13 },
+  eyeBtn: { paddingHorizontal: 12, paddingVertical: 10 },
+  forgotBtn: { alignSelf: 'flex-end', marginTop: 8, paddingVertical: 4 },
+  forgotText: { fontSize: 12, fontWeight: '700', color: theme.colors.primaryDark },
   row: { flexDirection: 'row', gap: 10 },
   primaryBtn: { backgroundColor: theme.colors.primaryDark, borderRadius: 14, padding: 15, alignItems: 'center', marginTop: 18 },
   primaryBtnText: { color: '#FFF', fontWeight: '800', fontSize: 14 },

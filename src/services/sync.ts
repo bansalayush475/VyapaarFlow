@@ -372,6 +372,22 @@ export async function signInShop(email: string, password: string) {
   return syncWithCloud();
 }
 
+/** Send a Supabase password reset email to the shop owner. */
+export async function sendPasswordResetEmail(email: string): Promise<void> {
+  if (!supabase) throw new Error('Cloud sync is not configured in .env yet.');
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: Linking.createURL('/'),
+  });
+  if (error) throw error;
+}
+
+/** Update the currently signed-in shop owner's password in Supabase Auth. */
+export async function updateShopPassword(newPassword: string): Promise<void> {
+  if (!supabase) throw new Error('Cloud sync is not configured in .env yet.');
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+}
+
 /** Check whether the shop owner chose to continue locally while deferring cloud login. */
 export async function isOfflineModeApproved(): Promise<boolean> {
   return (await AsyncStorage.getItem(OFFLINE_MODE_KEY)) === '1';

@@ -220,13 +220,6 @@ export default function Products() {
                     </TouchableOpacity>
                   ))}
                 </View>
-                <View style={s.pillRow}>
-                  {CATEGORIES.map((cat) => (
-                    <TouchableOpacity key={cat} style={[s.miniPill, category === cat && s.miniPillActive]} onPress={() => setCategory(cat)}>
-                      <Text style={[s.miniPillText, category === cat && { color: '#FFF' }]}>{cat}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
                 <TouchableOpacity style={s.primary} onPress={addOrUpdate}>
                   <Text style={s.primaryText}>{editingId ? 'Save changes' : '＋ Save product'}</Text>
                 </TouchableOpacity>
@@ -240,7 +233,7 @@ export default function Products() {
             <View style={{ flex: 1 }}>
               <Text style={s.name}>{item.name}</Text>
               <Text style={s.meta}>
-                {item.category} · {item.sku.startsWith('AUTO-') ? 'No SKU' : item.sku}
+                {item.sku.startsWith('AUTO-') ? 'No SKU' : item.sku}
                 {item.purchasePrice > 0 ? ` · Cost ₹${item.purchasePrice.toFixed(2)}` : ''}
               </Text>
               <View style={s.itemActions}>

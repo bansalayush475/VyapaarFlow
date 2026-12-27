@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Share } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Share, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '../src/constants/theme';
 import { getReportsSummary, type ReportsSummary } from '../src/db/repository';
-import { formatQuantity, loadShopProfile } from '../src/services/invoice';
+import { formatQuantity, loadShopProfile, shareReportPdf } from '../src/services/invoice';
 
 const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
@@ -40,6 +40,39 @@ export default function Reports() {
     await Share.share({ title: `${shop.name} Report`, message: lines.join('\n') });
   };
 
+  const handleExportReportPdf = async () => {
+    if (!summary) return;
+    try {
+      const shop = await loadShopProfile();
+      await shareReportPdf(
+        {
+          periodLabel: 'All Time',
+          totalSales: summary.allTimeTotal,
+          billCount: summary.allTimeCount,
+          averageBill: summary.allTimeCount ? summary.allTimeTotal / summary.allTimeCount : 0,
+          creditDueTotal: summary.creditDueTotal,
+          estimatedProfit: summary.estimatedProfit,
+          hasCostData: summary.hasCostData,
+          inventoryValue: summary.stockValuation,
+          lowStockCount: summary.lowStockCount,
+          byPayment: summary.paymentBreakdown.map((p) => ({
+            paymentMode: p.mode,
+            total: p.total,
+            count: p.count,
+          })),
+          topProducts: summary.topProducts.map((p) => ({
+            name: p.name,
+            qty: p.quantity,
+            revenue: p.revenue,
+          })),
+        },
+        shop
+      );
+    } catch (e: any) {
+      Alert.alert('Report PDF failed', e?.message || 'Could not generate report PDF.');
+    }
+  };
+
   return (
     <SafeAreaView style={s.safe}>
       <ScrollView
@@ -52,9 +85,14 @@ export default function Reports() {
             <Text style={s.title}>Reports</Text>
             <Text style={s.sub}>Sales, Udhar due, profit estimates, and inventory value.</Text>
           </View>
-          <TouchableOpacity style={s.shareSummaryBtn} onPress={handleShareReport}>
-            <Text style={s.shareSummaryText}>Share</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity style={s.shareSummaryBtn} onPress={handleExportReportPdf}>
+              <Text style={s.shareSummaryText}>PDF</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.shareSummaryBtn} onPress={handleShareReport}>
+              <Text style={s.shareSummaryText}>Share</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={s.grid}>

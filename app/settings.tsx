@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
 import { HelpSupportCard } from '../src/components/HelpSupportCard';
-import { DEFAULT_SHOP, SHOP_STORAGE_KEY, loadShopProfile, type InvoiceShop } from '../src/services/invoice';
+import { DEFAULT_INVOICE_TERMS, DEFAULT_SHOP, SHOP_STORAGE_KEY, loadShopProfile, type InvoiceShop } from '../src/services/invoice';
 import { isEmailJsOtpConfigured, sendEmailJsOtp, verifyEmailJsOtp } from '../src/services/emailOtp';
 import {
   getSyncStatus,
@@ -16,10 +16,11 @@ import {
   signUpShop,
   syncShopProfileToCloud,
   syncWithCloud,
+  updateShopPassword,
   verifyEmailOtp,
   type SyncStatus,
 } from '../src/services/sync';
-import { isValidGstin, isValidPan, isValidPhone, normalizeGstin, normalizePan } from '../src/utils/validation';
+import { isValidGstin, isValidPan, isValidPhone, normalizeGstin, normalizePan, normalizePhone } from '../src/utils/validation';
 
 const fields: {
   key: keyof InvoiceShop;
@@ -31,13 +32,15 @@ const fields: {
 }[] = [
   { key: 'name', label: 'Shop / Business name *', placeholder: 'Your shop name' },
   { key: 'pan', label: 'Owner PAN number * (Mandatory)', placeholder: 'ABCDE1234F', autoCaps: 'characters', maxLength: 10 },
-  { key: 'phone', label: 'Shop mobile / phone *', placeholder: '10-digit shop contact number', keyboardType: 'phone-pad' },
+  { key: 'phone', label: 'Shop mobile / phone * (10 digits)', placeholder: '10-digit shop contact number', keyboardType: 'phone-pad', maxLength: 10 },
   { key: 'address', label: 'Shop address *', placeholder: 'Street, village/city, PIN' },
   { key: 'gstin', label: 'GSTIN (optional)', placeholder: '15-character GSTIN', autoCaps: 'characters', maxLength: 15 },
   { key: 'upiId', label: 'UPI ID', placeholder: 'shop@upi', autoCaps: 'none' },
   { key: 'bankName', label: 'Bank name', placeholder: 'Bank name' },
   { key: 'accountNo', label: 'Bank account number', placeholder: 'Account number' },
   { key: 'ifsc', label: 'IFSC code', placeholder: 'Bank IFSC', autoCaps: 'characters' },
+  { key: 'invoicePrefix', label: 'Invoice prefix (fixed for every bill)', placeholder: 'INV-', autoCaps: 'characters' },
+  { key: 'termsText', label: 'Invoice Terms & Conditions (fixed for every bill)', placeholder: DEFAULT_INVOICE_TERMS },
 ];
 
 export default function Settings() {
@@ -45,6 +48,9 @@ export default function Settings() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState('');
   const [verifySource, setVerifySource] = useState<'emailjs' | 'supabase' | null>(null);
@@ -314,6 +320,43 @@ export default function Settings() {
                   <Text style={s.secondaryText}>Sign Out</Text>
                 </TouchableOpacity>
               </View>
+
+              <Text style={[s.label, { marginTop: 14 }]}>Update Password</Text>
+              <View style={s.passwordWrap}>
+                <TextInput
+                  style={s.passwordInput}
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  placeholder="Enter new password (min 6 chars)"
+                  placeholderTextColor={theme.colors.muted}
+                  secureTextEntry={!showNewPassword}
+                />
+                <TouchableOpacity style={s.eyeBtn} onPress={() => setShowNewPassword((p) => !p)}>
+                  <Ionicons name={showNewPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={theme.colors.muted} />
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity
+                style={[s.outlineBtn, { marginTop: 8 }]}
+                disabled={busy}
+                onPress={async () => {
+                  if (newPassword.length < 6) {
+                    Alert.alert('Weak password', 'Password must be at least 6 characters.');
+                    return;
+                  }
+                  setBusy(true);
+                  try {
+                    await updateShopPassword(newPassword);
+                    setNewPassword('');
+                    Alert.alert('Password updated', 'Your new password is saved in the database.');
+                  } catch (e: any) {
+                    Alert.alert('Update failed', e?.message || 'Could not update password.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <Text style={s.outlineText}>Save New Password</Text>
+              </TouchableOpacity>
             </View>
           ) : syncStatus?.configured ? (
             <View>
@@ -331,14 +374,19 @@ export default function Settings() {
                 autoCapitalize="none"
               />
               <Text style={s.label}>Password</Text>
-              <TextInput
-                style={s.input}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Minimum 6 characters"
-                placeholderTextColor={theme.colors.muted}
-                secureTextEntry
-              />
+              <View style={s.passwordWrap}>
+                <TextInput
+                  style={s.passwordInput}
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Minimum 6 characters"
+                  placeholderTextColor={theme.colors.muted}
+                  secureTextEntry={!showPassword}
+                />
+                <TouchableOpacity style={s.eyeBtn} onPress={() => setShowPassword((p) => !p)}>
+                  <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={theme.colors.muted} />
+                </TouchableOpacity>
+              </View>
               <View style={s.row}>
                 <TouchableOpacity style={[s.button, { flex: 1 }]} onPress={() => handleCloudAuth('signin')} disabled={busy}>
                   <Text style={s.buttonText}>Sign In</Text>
@@ -407,6 +455,9 @@ const s = StyleSheet.create({
   metaText: { fontSize: 11, color: theme.colors.muted, marginTop: 4 },
   label: { fontSize: 12, fontWeight: '700', color: theme.colors.text, marginBottom: 6, marginTop: 8 },
   input: { backgroundColor: theme.colors.background, borderRadius: 11, padding: 12, borderWidth: 1, borderColor: theme.colors.border, color: theme.colors.text, fontSize: 13, marginBottom: 4, minHeight: 44 },
+  passwordWrap: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.background, borderRadius: 11, borderWidth: 1, borderColor: theme.colors.border, marginBottom: 4, minHeight: 44 },
+  passwordInput: { flex: 1, paddingHorizontal: 12, paddingVertical: 11, color: theme.colors.text, fontSize: 13 },
+  eyeBtn: { paddingHorizontal: 12, paddingVertical: 10 },
   row: { flexDirection: 'row', gap: 8, marginTop: 10 },
   button: { backgroundColor: theme.colors.primaryDark, borderRadius: 12, padding: 14, alignItems: 'center', marginTop: 12 },
   buttonText: { color: '#FFF', fontWeight: '800', fontSize: 13 },
