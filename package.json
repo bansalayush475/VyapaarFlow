@@ -35,8 +35,5 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
-  },
-  "overrides": {
-    "react-dom": "19.3.0"
   }
 }
