@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl, Modal, Share } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatCard } from '../src/components/StatCard';
+import { getCurrentGreeting } from '../src/constants/greetings';
 import {
   getDashboardStats,
   getReportsSummary,
@@ -37,6 +38,12 @@ export default function Dashboard() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [closingOpen, setClosingOpen] = useState(false);
   const [closingData, setClosingData] = useState({ cash: 0, upi: 0, card: 0, credit: 0, total: 0, count: 0 });
+  const [greeting, setGreeting] = useState(() => getCurrentGreeting());
+
+  useEffect(() => {
+    const timer = setInterval(() => setGreeting(getCurrentGreeting()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -94,7 +101,7 @@ export default function Dashboard() {
       >
         <View style={styles.top}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={styles.eyebrow}>NAMASKAR!</Text>
+            <Text style={styles.eyebrow}>{greeting}</Text>
             <Text style={styles.title} numberOfLines={2}>{displayBusiness}</Text>
           </View>
 

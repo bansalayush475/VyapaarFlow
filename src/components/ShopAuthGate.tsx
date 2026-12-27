@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../constants/theme';
+import { getCurrentGreeting } from '../constants/greetings';
 import { BUSINESS_TYPES, type BusinessTypeId } from '../constants/businessTypes';
 import { DEFAULT_SHOP, SHOP_STORAGE_KEY, type InvoiceShop } from '../services/invoice';
 import {
@@ -295,7 +296,7 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                 <Ionicons name="storefront" size={22} color={theme.colors.primaryDark} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.brandKicker}>NAMASKAR · ONE-TIME SETUP</Text>
+                <Text style={s.brandKicker}>{getCurrentGreeting()} · ONE-TIME SETUP</Text>
                 <Text style={s.brandName}>VyapaarFlow</Text>
               </View>
             </View>
@@ -313,13 +314,13 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                   style={[s.tab, tab === 'signup' && s.tabActive]}
                   onPress={() => setTab('signup')}
                 >
-                  <Text style={[s.tabText, tab === 'signup' && s.tabTextActive]}>Register Shop (Once)</Text>
+                  <Text style={[s.tabText, tab === 'signup' && s.tabTextActive]}>Register Business (Once)</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[s.tab, tab === 'signin' && s.tabActive]}
                   onPress={() => setTab('signin')}
                 >
-                  <Text style={[s.tabText, tab === 'signin' && s.tabTextActive]}>Existing Shop Login</Text>
+                  <Text style={[s.tabText, tab === 'signin' && s.tabTextActive]}>Existing Business Login</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -348,7 +349,7 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                   ))}
                 </View>
 
-                <Text style={s.label}>Shop / Business Name *</Text>
+                <Text style={s.label}>Business Name *</Text>
                 <TextInput
                   style={s.input}
                   value={businessName}
@@ -373,7 +374,7 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                   maxLength={10}
                 />
 
-                <Text style={s.label}>Shop Mobile / Phone (10 digits) *</Text>
+                <Text style={s.label}>Business Mobile / Phone (10 digits) *</Text>
                 <TextInput
                   style={s.input}
                   value={phone}
@@ -384,7 +385,7 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                   maxLength={10}
                 />
 
-                <Text style={s.label}>Shop Address *</Text>
+                <Text style={s.label}>Business Address *</Text>
                 <TextInput
                   style={[s.input, { minHeight: 62 }]}
                   value={address}
@@ -424,7 +425,7 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
 
             {mode === 'auth' && (
               <View>
-                <Text style={s.label}>Shop Email *</Text>
+                <Text style={s.label}>Business Email *</Text>
                 <TextInput
                   style={s.input}
                   value={email}
@@ -513,12 +514,12 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
               ) : (
                 <Text style={s.primaryBtnText}>
                   {mode === 'complete-profile'
-                    ? 'Save Shop Record & Continue'
+                    ? 'Save Business Record & Continue'
                     : tab === 'signup'
-                    ? 'Create Shop Account (Once)'
+                    ? 'Create Business Account (Once)'
                     : forgotMode
                     ? 'Send Password Reset Email'
-                    : 'Sign In to My Shop'}
+                    : 'Sign In to My Business'}
                 </Text>
               )}
             </TouchableOpacity>

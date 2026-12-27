@@ -33,10 +33,10 @@ const fields: {
   maxLength?: number;
   keyboardType?: 'default' | 'phone-pad';
 }[] = [
-  { key: 'name', label: 'Shop / Business name *', placeholder: 'Your shop name' },
+  { key: 'name', label: 'Business name *', placeholder: 'Your business name' },
   { key: 'pan', label: 'Owner PAN number * (Mandatory)', placeholder: 'ABCDE1234F', autoCaps: 'characters', maxLength: 10 },
-  { key: 'phone', label: 'Shop mobile / phone * (10 digits)', placeholder: '10-digit shop contact number', keyboardType: 'phone-pad', maxLength: 10 },
-  { key: 'address', label: 'Shop address *', placeholder: 'Street, village/city, PIN' },
+  { key: 'phone', label: 'Business mobile / phone * (10 digits)', placeholder: '10-digit business contact number', keyboardType: 'phone-pad', maxLength: 10 },
+  { key: 'address', label: 'Business address *', placeholder: 'Street, village/city, PIN' },
   { key: 'gstin', label: 'GSTIN (optional)', placeholder: '15-character GSTIN', autoCaps: 'characters', maxLength: 15 },
   { key: 'upiId', label: 'UPI ID', placeholder: 'shop@upi', autoCaps: 'none' },
   { key: 'bankName', label: 'Bank name', placeholder: 'Bank name' },
@@ -265,9 +265,9 @@ export default function Settings() {
   return (
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.content}>
-        <Text style={s.kicker}>SHOP PROFILE & COMPLIANCE</Text>
-        <Text style={s.title}>Shop settings</Text>
-        <Text style={s.sub}>Accurate shop details & owner PAN are stored for invoices and records.</Text>
+        <Text style={s.kicker}>BUSINESS PROFILE & COMPLIANCE</Text>
+        <Text style={s.title}>Business settings</Text>
+        <Text style={s.sub}>Accurate business details & owner PAN are stored for invoices and records.</Text>
 
         <View style={s.card}>
           <View style={s.panStatusRow}>
@@ -335,12 +335,12 @@ export default function Settings() {
             />
           </View>
           <TouchableOpacity style={s.button} onPress={saveShop}>
-            <Text style={s.buttonText}>Save shop record</Text>
+            <Text style={s.buttonText}>Save business record</Text>
           </TouchableOpacity>
         </View>
 
         <View style={[s.card, { marginTop: 16 }]}>
-          <Text style={s.sectionTitle}>Shop Cloud Account</Text>
+          <Text style={s.sectionTitle}>Business Cloud Account</Text>
           {syncStatus?.signedIn ? (
             <View>
               <Text style={s.helper}>
@@ -364,50 +364,13 @@ export default function Settings() {
                   <Text style={s.secondaryText}>Sign Out</Text>
                 </TouchableOpacity>
               </View>
-
-              <Text style={[s.label, { marginTop: 14 }]}>Update Password</Text>
-              <View style={s.passwordWrap}>
-                <TextInput
-                  style={s.passwordInput}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  placeholder="Enter new password (min 6 chars)"
-                  placeholderTextColor={theme.colors.muted}
-                  secureTextEntry={!showNewPassword}
-                />
-                <TouchableOpacity style={s.eyeBtn} onPress={() => setShowNewPassword((p) => !p)}>
-                  <Ionicons name={showNewPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={theme.colors.muted} />
-                </TouchableOpacity>
-              </View>
-              <TouchableOpacity
-                style={[s.outlineBtn, { marginTop: 8 }]}
-                disabled={busy}
-                onPress={async () => {
-                  if (newPassword.length < 6) {
-                    Alert.alert('Weak password', 'Password must be at least 6 characters.');
-                    return;
-                  }
-                  setBusy(true);
-                  try {
-                    await updateShopPassword(newPassword);
-                    setNewPassword('');
-                    Alert.alert('Password updated', 'Your new password is saved in the database.');
-                  } catch (e: any) {
-                    Alert.alert('Update failed', e?.message || 'Could not update password.');
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <Text style={s.outlineText}>Save New Password</Text>
-              </TouchableOpacity>
             </View>
           ) : syncStatus?.configured ? (
             <View>
               <Text style={s.helper}>
                 Currently in offline mode. Sign in to back up this shop to the cloud.
               </Text>
-              <Text style={s.label}>Shop Email</Text>
+              <Text style={s.label}>Business Email</Text>
               <TextInput
                 style={s.input}
                 value={email}
