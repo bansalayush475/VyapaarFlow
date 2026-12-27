@@ -503,7 +503,7 @@ export default function Settings() {
                       onPress: async () => {
                         try {
                           const res = await restoreBackupFromFile();
-                          await load();
+                          setProfile(await loadShopProfile());
                           Alert.alert('Restored', `Restored ${res.products} products, ${res.customers} customers, and ${res.sales} invoices.`);
                         } catch (e: any) {
                           if (!/cancelled/i.test(e?.message || '')) {

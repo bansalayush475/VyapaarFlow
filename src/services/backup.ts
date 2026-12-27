@@ -24,22 +24,21 @@ export async function createBackupSnapshot(): Promise<BackupSnapshot> {
   const db = await getDb();
 
   if (!db) {
-    const [products, customers, sales, saleItems, purchases] = await Promise.all([
+    const [products, customers, sales, saleItems] = await Promise.all([
       readTable('products'),
       readTable('customers'),
       readTable('sales'),
-      readTable('sale_items'),
-      readTable('purchases'),
+      readTable('saleItems'),
     ]);
     return {
       version: 1,
       createdAt: new Date().toISOString(),
       shopProfile,
-      products,
-      customers,
-      sales,
-      saleItems,
-      purchases,
+      products: products as unknown as Record<string, unknown>[],
+      customers: customers as unknown as Record<string, unknown>[],
+      sales: sales as unknown as Record<string, unknown>[],
+      saleItems: saleItems as unknown as Record<string, unknown>[],
+      purchases: [],
     };
   }
 
@@ -159,8 +158,7 @@ export async function restoreBackupFromFile(): Promise<{
       writeTable('products', parsed.products as any),
       writeTable('customers', (parsed.customers ?? []) as any),
       writeTable('sales', parsed.sales as any),
-      writeTable('sale_items', (parsed.saleItems ?? []) as any),
-      writeTable('purchases', (parsed.purchases ?? []) as any),
+      writeTable('saleItems', (parsed.saleItems ?? []) as any),
     ]);
     return {
       products: parsed.products.length,
