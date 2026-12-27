@@ -476,9 +476,7 @@ export default function Settings() {
             </Text>
           )}
         </View>
-
-        <View style={{ marginTop: 16 }}>
-          )}
+        )}
 
         {activeSection === 'backup' && (
         <View style={[s.card, { marginTop: 12 }]}>
