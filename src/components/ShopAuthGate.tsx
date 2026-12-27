@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../constants/theme';
+import { BUSINESS_TYPES, type BusinessTypeId } from '../constants/businessTypes';
 import { DEFAULT_SHOP, SHOP_STORAGE_KEY, type InvoiceShop } from '../services/invoice';
 import {
   clearEmailJsOtp,
@@ -54,6 +55,9 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
   );
   const [gstin, setGstin] = useState(normalizeGstin(initialProfile.gstin ?? ''));
   const [upiId, setUpiId] = useState(initialProfile.upiId ?? '');
+  const [businessType, setBusinessType] = useState<BusinessTypeId>(
+    (initialProfile.businessType as BusinessTypeId) || 'retail'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -105,6 +109,7 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
       pan: cleanPan,
       gstin: cleanGstin,
       upiId: upiId.trim(),
+      businessType,
     };
   };
 
@@ -321,6 +326,28 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
 
             {(mode === 'complete-profile' || tab === 'signup') && (
               <View>
+                <Text style={s.label}>Business Type *</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                  {BUSINESS_TYPES.map((bt) => (
+                    <TouchableOpacity
+                      key={bt.id}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: businessType === bt.id ? theme.colors.primaryDark : theme.colors.border,
+                        backgroundColor: businessType === bt.id ? theme.colors.primaryDark : theme.colors.background,
+                      }}
+                      onPress={() => setBusinessType(bt.id)}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: businessType === bt.id ? '#FFF' : theme.colors.text }}>
+                        {bt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
                 <Text style={s.label}>Shop / Business Name *</Text>
                 <TextInput
                   style={s.input}

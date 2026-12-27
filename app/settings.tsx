@@ -5,7 +5,10 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
+import { BUSINESS_TYPES } from '../src/constants/businessTypes';
 import { HelpSupportCard } from '../src/components/HelpSupportCard';
+import { exportBackupToFile, restoreBackupFromFile, runAutoBackup } from '../src/services/backup';
+import { applyOtaUpdate, checkForAppUpdates, openApkDownload } from '../src/services/updates';
 import { DEFAULT_INVOICE_TERMS, DEFAULT_SHOP, SHOP_STORAGE_KEY, loadShopProfile, type InvoiceShop } from '../src/services/invoice';
 import { isEmailJsOtpConfigured, sendEmailJsOtp, verifyEmailJsOtp } from '../src/services/emailOtp';
 import {
@@ -278,6 +281,31 @@ export default function Settings() {
             </Text>
           </View>
 
+          <Text style={s.label}>Business Type</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            {BUSINESS_TYPES.map((bt) => {
+              const active = (profile.businessType || 'retail') === bt.id;
+              return (
+                <TouchableOpacity
+                  key={bt.id}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: active ? theme.colors.primaryDark : theme.colors.border,
+                    backgroundColor: active ? theme.colors.primaryDark : theme.colors.background,
+                  }}
+                  onPress={() => setProfile((prev) => ({ ...prev, businessType: bt.id }))}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#FFF' : theme.colors.text }}>
+                    {bt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           {fields.map((f) => (
             <View key={f.key}>
               <Text style={s.label}>{f.label}</Text>
@@ -443,7 +471,93 @@ export default function Settings() {
         </View>
 
         <View style={{ marginTop: 16 }}>
-          <HelpSupportCard shopName={profile.name !== DEFAULT_SHOP.name ? profile.name : ''} />
+          <View style={[s.card, { marginTop: 16 }]}>
+          <Text style={s.sectionTitle}>Data Safety &amp; Backup</Text>
+          <Text style={s.metaText}>
+            Your invoices, customers, and inventory are automatically backed up locally and preserved during updates.
+          </Text>
+          <View style={[s.row, { marginTop: 10 }]}>
+            <TouchableOpacity
+              style={[s.button, { flex: 1 }]}
+              onPress={async () => {
+                try {
+                  await runAutoBackup();
+                  await exportBackupToFile();
+                } catch (e: any) {
+                  Alert.alert('Export failed', e?.message || 'Could not export backup file.');
+                }
+              }}
+            >
+              <Text style={s.buttonText}>Export Backup</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[s.outlineBtn, { flex: 1 }]}
+              onPress={() => {
+                Alert.alert(
+                  'Restore Backup',
+                  'This will restore products, customers, and invoices from your selected backup file.',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Select File',
+                      onPress: async () => {
+                        try {
+                          const res = await restoreBackupFromFile();
+                          await load();
+                          Alert.alert('Restored', `Restored ${res.products} products, ${res.customers} customers, and ${res.sales} invoices.`);
+                        } catch (e: any) {
+                          if (!/cancelled/i.test(e?.message || '')) {
+                            Alert.alert('Restore failed', e?.message || 'Could not restore backup.');
+                          }
+                        }
+                      },
+                    },
+                  ]
+                );
+              }}
+            >
+              <Text style={s.outlineText}>Restore File</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={[s.card, { marginTop: 16 }]}>
+          <Text style={s.sectionTitle}>App Updates (v1.0.1)</Text>
+          <Text style={s.metaText}>
+            Check for instant over-the-air updates or newer APK releases. Billing works offline anytime.
+          </Text>
+          <TouchableOpacity
+            style={[s.outlineBtn, { marginTop: 10 }]}
+            onPress={async () => {
+              try {
+                const status = await checkForAppUpdates();
+                if (status.otaAvailable) {
+                  Alert.alert('Update Ready', 'A new update is available. Apply now?', [
+                    { text: 'Later', style: 'cancel' },
+                    { text: 'Update Now', onPress: () => applyOtaUpdate() },
+                  ]);
+                } else if (status.newerApkAvailable && status.apkDownloadUrl) {
+                  Alert.alert(
+                    `New APK v${status.latestApkVersion}`,
+                    status.apkNotes || 'A newer APK version is available.',
+                    [
+                      { text: 'Later', style: 'cancel' },
+                      { text: 'Download APK', onPress: () => openApkDownload(status.apkDownloadUrl!) },
+                    ]
+                  );
+                } else {
+                  Alert.alert('Up to date', 'You are running the latest version of VyapaarFlow (v1.0.1).');
+                }
+              } catch {
+                Alert.alert('Offline', 'Connect to the internet to check for updates.');
+              }
+            }}
+          >
+            <Text style={s.outlineText}>Check for Updates</Text>
+          </TouchableOpacity>
+        </View>
+
+        <HelpSupportCard shopName={profile.name !== DEFAULT_SHOP.name ? profile.name : ''} />
         </View>
 
         <View style={s.note}>

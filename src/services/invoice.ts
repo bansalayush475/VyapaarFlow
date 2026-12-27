@@ -9,6 +9,7 @@ export type InvoiceShop = {
   name: string; address: string; phone?: string; gstin?: string;
   bankName?: string; upiId?: string; accountNo?: string; ifsc?: string; pan?: string;
   defaultTaxPercent?: number; invoicePrefix?: string; termsText?: string; gstEnabled?: boolean;
+  businessType?: string; logoUri?: string;
 };
 
 export const DEFAULT_INVOICE_TERMS = [
@@ -214,6 +215,7 @@ export function buildInvoiceHtml(
 <body>
   <div class="sheet">
     <header class="shop">
+      ${shop.logoUri ? `<img src="${esc(shop.logoUri)}" style="max-height:46px;max-width:140px;object-fit:contain;margin-bottom:6px;" /><br/>` : ''}
       <h1>${esc(resolvedShopName)}</h1>
       <p>${esc(shop.address)}</p>
       ${shop.phone ? `<p>Phone: ${esc(shop.phone)}</p>` : ''}
