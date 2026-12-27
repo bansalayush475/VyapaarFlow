@@ -573,7 +573,6 @@ export default function Settings() {
         {activeSection === 'help' && (
           <HelpSupportCard shopName={profile.name !== DEFAULT_SHOP.name ? profile.name : ''} />
         )}
-        </View>
 
         <View style={s.note}>
           <Text style={s.noteTitle}>Invoice & compliance notes</Text>
