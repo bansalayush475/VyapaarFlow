@@ -8,6 +8,8 @@ import { initializeDatabase } from '../src/db/database';
 import { theme } from '../src/constants/theme';
 import { ShopAuthGate } from '../src/components/ShopAuthGate';
 import { DEFAULT_SHOP, loadShopProfile, type InvoiceShop } from '../src/services/invoice';
+import { runAutoBackup } from '../src/services/backup';
+import { applyOtaUpdate, checkForAppUpdates, openApkDownload } from '../src/services/updates';
 import { supabase } from '../src/services/supabase';
 import {
   getSyncStatus,
@@ -55,7 +57,40 @@ function RootLayoutInner() {
 
   useEffect(() => {
     Promise.all([initializeDatabase(), refreshGateState()])
-      .then(() => setReady(true))
+      .then(() => {
+        setReady(true);
+        runAutoBackup().catch(() => {});
+        checkForAppUpdates()
+          .then((status) => {
+            if (status.otaAvailable) {
+              Alert.alert(
+                'Update available',
+                'A new version of VyapaarFlow is ready. Apply now to get the latest features?',
+                [
+                  { text: 'Later', style: 'cancel' },
+                  {
+                    text: 'Update Now',
+                    onPress: () => {
+                      applyOtaUpdate().catch(() =>
+                        Alert.alert('Update failed', 'Please check your internet connection and try again.')
+                      );
+                    },
+                  },
+                ]
+              );
+            } else if (status.newerApkAvailable && status.apkDownloadUrl) {
+              Alert.alert(
+                `New APK v${status.latestApkVersion}`,
+                status.apkNotes || 'A newer APK version is available to install.',
+                [
+                  { text: 'Later', style: 'cancel' },
+                  { text: 'Download APK', onPress: () => openApkDownload(status.apkDownloadUrl!) },
+                ]
+              );
+            }
+          })
+          .catch(() => {});
+      })
       .catch(console.error);
   }, [refreshGateState]);
 

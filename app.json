@@ -8,7 +8,9 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/e8be8213-7584-4bb1-8a84-d0af89a3d9c9"
+      "url": "https://u.expo.dev/e8be8213-7584-4bb1-8a84-d0af89a3d9c9",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     },
     "orientation": "portrait",
     "userInterfaceStyle": "light",
