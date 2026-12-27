@@ -497,8 +497,8 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
             </TouchableOpacity>
 
             {mode === 'auth' && tab === 'signup' && (
-              <TouchableOpacity style={s.linkBtn} onPress={handleContinueOffline} disabled={busy}>
-                <Text style={s.linkBtnText}>Skip email for now · Continue offline with PAN & Shop details</Text>
+              <TouchableOpacity style={[s.linkBtn, { opacity: 0.65, paddingVertical: 6 }]} onPress={handleContinueOffline} disabled={busy}>
+                <Text style={[s.linkBtnText, { fontSize: 11 }]}>Continue offline (cloud backup recommended)</Text>
               </TouchableOpacity>
             )}
 

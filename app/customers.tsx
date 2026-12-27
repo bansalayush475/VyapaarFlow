@@ -10,6 +10,7 @@ import {
   type CustomerSummary,
 } from '../src/db/repository';
 import { theme } from '../src/constants/theme';
+import { loadShopProfile, shareUdharReminderOnWhatsApp } from '../src/services/invoice';
 import { tryBackgroundSync } from '../src/services/sync';
 
 export default function Customers() {
@@ -149,6 +150,20 @@ export default function Customers() {
                 <TouchableOpacity onPress={() => router.push('/billing')}>
                   <Text style={s.link}>New Bill</Text>
                 </TouchableOpacity>
+                {item.creditDue > 0 && (
+                  <TouchableOpacity
+                    onPress={async () => {
+                      try {
+                        const shop = await loadShopProfile();
+                        await shareUdharReminderOnWhatsApp(item.name, item.phone, item.creditDue, shop);
+                      } catch (e: any) {
+                        Alert.alert('WhatsApp Reminder', e?.message || 'Could not open WhatsApp.');
+                      }
+                    }}
+                  >
+                    <Text style={[s.link, { color: theme.colors.warning }]}>Send Reminder</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity onPress={() => startEdit(item)}>
                   <Text style={s.link}>Edit</Text>
                 </TouchableOpacity>

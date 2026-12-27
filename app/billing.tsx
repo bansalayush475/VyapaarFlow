@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { listProducts, createSale, listCustomers, saveCustomer } from '../src/db/repository';
 import type { Product, CartLine, Sale, Customer } from '../src/types';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { theme } from '../src/constants/theme';
 import {
   createInvoicePdf,
@@ -45,6 +46,8 @@ export default function Billing() {
   const [tax, setTax] = useState('0');
   const [payment, setPayment] = useState<Sale['paymentMode']>('cash');
   const [search, setSearch] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [shop, setShop] = useState<InvoiceShop>(DEFAULT_SHOP);
   const [completed, setCompleted] = useState<CompletedBill | null>(null);
   const [whatsAppInput, setWhatsAppInput] = useState('');
@@ -299,13 +302,41 @@ export default function Billing() {
         />
 
         <Text style={s.section}>Add products</Text>
-        <TextInput
-          style={s.input}
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search products to add"
-          placeholderTextColor={theme.colors.muted}
-        />
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <TextInput
+            style={[s.input, { flex: 1 }]}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search products or scan barcode"
+            placeholderTextColor={theme.colors.muted}
+          />
+          <TouchableOpacity
+            style={{
+              backgroundColor: theme.colors.sageSoft,
+              borderWidth: 1,
+              borderColor: '#DCE5D5',
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 11,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+            }}
+            onPress={async () => {
+              if (!cameraPermission?.granted) {
+                const res = await requestCameraPermission();
+                if (!res.granted) {
+                  Alert.alert('Camera permission', 'Allow camera access to scan product barcodes.');
+                  return;
+                }
+              }
+              setScannerOpen(true);
+            }}
+          >
+            <Ionicons name="barcode-outline" size={18} color={theme.colors.primaryDark} />
+            <Text style={{ color: theme.colors.primaryDark, fontWeight: '700', fontSize: 12 }}>Scan</Text>
+          </TouchableOpacity>
+        </View>
         {products
           .filter(
             (p) =>
@@ -416,17 +447,19 @@ export default function Billing() {
                 placeholderTextColor={theme.colors.muted}
               />
             </View>
-            <View style={s.small}>
-              <Text style={s.meta}>Tax (%)</Text>
-              <TextInput
-                style={s.input}
-                value={tax}
-                onChangeText={setTax}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                placeholderTextColor={theme.colors.muted}
-              />
-            </View>
+            {shop.gstEnabled !== false && (
+              <View style={s.small}>
+                <Text style={s.meta}>Tax (%)</Text>
+                <TextInput
+                  style={s.input}
+                  value={tax}
+                  onChangeText={setTax}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.muted}
+                />
+              </View>
+            )}
           </View>
         </View>
 
@@ -520,6 +553,36 @@ export default function Billing() {
             <TouchableOpacity style={s.modalDone} onPress={() => setCompleted(null)}>
               <Text style={s.modalDoneText}>Done</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={scannerOpen} transparent animationType="slide" onRequestClose={() => setScannerOpen(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={[s.modalCard, { padding: 14 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={s.modalTitle}>Scan Product Barcode</Text>
+              <TouchableOpacity onPress={() => setScannerOpen(false)}>
+                <Ionicons name="close" size={22} color={theme.colors.text} />
+              </TouchableOpacity>
+            </View>
+            <View style={{ height: 260, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}>
+              <CameraView
+                style={{ flex: 1 }}
+                facing="back"
+                onBarcodeScanned={({ data }) => {
+                  setScannerOpen(false);
+                  const code = String(data || '').trim();
+                  const match = products.find((p) => p.sku.toLowerCase() === code.toLowerCase());
+                  if (match) {
+                    add(match);
+                    Alert.alert('Added', `${match.name} added to bill.`);
+                  } else {
+                    setSearch(code);
+                    Alert.alert('Barcode scanned', `No exact SKU match for "${code}". Showing search results.`);
+                  }
+                }}
+              />
+            </View>
           </View>
         </View>
       </Modal>

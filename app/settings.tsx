@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -294,6 +294,18 @@ export default function Settings() {
               />
             </View>
           ))}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 4 }}>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={s.label}>GST / Tax Billing</Text>
+              <Text style={s.metaText}>Turn off for non-GST shops to hide Tax (%) in Billing</Text>
+            </View>
+            <Switch
+              value={profile.gstEnabled !== false}
+              onValueChange={(v) => setProfile((prev) => ({ ...prev, gstEnabled: v }))}
+              trackColor={{ false: theme.colors.border, true: theme.colors.primaryDark }}
+              thumbColor="#FFF"
+            />
+          </View>
           <TouchableOpacity style={s.button} onPress={saveShop}>
             <Text style={s.buttonText}>Save shop record</Text>
           </TouchableOpacity>
@@ -313,8 +325,12 @@ export default function Settings() {
                 </Text>
               )}
               <View style={s.row}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: theme.colors.success }} />
+                  <Text style={[s.metaText, { color: theme.colors.success, fontWeight: '700' }]}>Backed up</Text>
+                </View>
                 <TouchableOpacity style={[s.button, { flex: 1 }]} onPress={handleSyncNow} disabled={busy}>
-                  <Text style={s.buttonText}>{busy ? 'Syncing...' : `Sync Now (${syncStatus.pendingCount})`}</Text>
+                  <Text style={s.buttonText}>{busy ? 'Syncing...' : 'Backup Now'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.secondaryBtn} onPress={confirmSignOut} disabled={busy}>
                   <Text style={s.secondaryText}>Sign Out</Text>

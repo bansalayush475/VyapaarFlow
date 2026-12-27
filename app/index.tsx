@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl, Modal } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, RefreshControl, Modal, Share } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -35,6 +35,8 @@ export default function Dashboard() {
   const [devMessages, setDevMessages] = useState<DeveloperMessage[]>([]);
   const [readMsgIds, setReadMsgIds] = useState<Set<string>>(new Set());
   const [notifOpen, setNotifOpen] = useState(false);
+  const [closingOpen, setClosingOpen] = useState(false);
+  const [closingData, setClosingData] = useState({ cash: 0, upi: 0, card: 0, credit: 0, total: 0, count: 0 });
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -94,19 +96,6 @@ export default function Dashboard() {
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={styles.eyebrow}>NAMASKAR!</Text>
             <Text style={styles.title} numberOfLines={2}>{displayBusiness}</Text>
-            <View style={styles.badgeRow}>
-              {shopPan ? (
-                <View style={styles.recordBadge}>
-                  <Ionicons name="shield-checkmark" size={12} color={theme.colors.success} />
-                  <Text style={styles.recordBadgeText}>PAN: {shopPan}</Text>
-                </View>
-              ) : null}
-              {shopGstin ? (
-                <View style={styles.recordBadge}>
-                  <Text style={styles.recordBadgeText}>GST: {shopGstin}</Text>
-                </View>
-              ) : null}
-            </View>
           </View>
 
           <View style={styles.topRight}>
@@ -194,6 +183,27 @@ export default function Dashboard() {
           <Action icon="cube-outline" title="Inventory" color="#2B6CB0" bg="#EAF2FB" onPress={() => router.push('/products')} />
           <Action icon="people-outline" title="Customers" color="#8C5A1A" bg={theme.colors.amberSoft} onPress={() => router.push('/customers')} />
           <Action icon="bar-chart-outline" title="Reports" color="#1E824C" bg="#E8F6EE" onPress={() => router.push('/reports')} />
+          <Action
+            icon="checkmark-done-outline"
+            title="Close Day"
+            color={theme.colors.primaryDark}
+            bg={theme.colors.sageSoft}
+            onPress={async () => {
+              const todayKey = new Date().toISOString().slice(0, 10);
+              const all = await listSales();
+              const today = all.filter((s) => s.createdAt.slice(0, 10) === todayKey);
+              const acc = { cash: 0, upi: 0, card: 0, credit: 0, total: 0, count: today.length };
+              for (const b of today) {
+                acc.total += b.total;
+                if (b.paymentMode === 'cash') acc.cash += b.total;
+                else if (b.paymentMode === 'upi') acc.upi += b.total;
+                else if (b.paymentMode === 'card') acc.card += b.total;
+                else if (b.paymentMode === 'credit') acc.credit += b.total;
+              }
+              setClosingData(acc);
+              setClosingOpen(true);
+            }}
+          />
         </View>
 
         <View style={styles.sectionRow}>
@@ -338,6 +348,43 @@ export default function Dashboard() {
                 );
               })}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={closingOpen} transparent animationType="slide" onRequestClose={() => setClosingOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Daily Closing Summary</Text>
+              <TouchableOpacity onPress={() => setClosingOpen(false)}>
+                <Ionicons name="close" size={22} color={theme.colors.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalSub}>
+              {displayBusiness} · {new Date().toLocaleDateString('en-IN')} ({closingData.count} bills)
+            </Text>
+            <View style={{ marginTop: 12, gap: 8 }}>
+              <View style={styles.sectionRow}><Text style={styles.alertName}>Cash</Text><Text style={styles.recentAmt}>{money(closingData.cash)}</Text></View>
+              <View style={styles.sectionRow}><Text style={styles.alertName}>UPI</Text><Text style={styles.recentAmt}>{money(closingData.upi)}</Text></View>
+              <View style={styles.sectionRow}><Text style={styles.alertName}>Card</Text><Text style={styles.recentAmt}>{money(closingData.card)}</Text></View>
+              <View style={styles.sectionRow}><Text style={styles.alertName}>Udhar (Credit)</Text><Text style={[styles.recentAmt, { color: theme.colors.warning }]}>{money(closingData.credit)}</Text></View>
+              <View style={[styles.sectionRow, { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8, marginTop: 4 }]}>
+                <Text style={styles.modalTitle}>Total Sales</Text>
+                <Text style={[styles.modalTitle, { color: theme.colors.primaryDark }]}>{money(closingData.total)}</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={[styles.heroCta, { backgroundColor: theme.colors.primaryDark, justifyContent: 'center', marginTop: 16 }]}
+              onPress={() =>
+                Share.share({
+                  title: `${displayBusiness} - Daily Closing`,
+                  message: `*${displayBusiness} - Daily Closing (${new Date().toLocaleDateString('en-IN')})*\nBills: ${closingData.count}\nCash: ${money(closingData.cash)}\nUPI: ${money(closingData.upi)}\nCard: ${money(closingData.card)}\nUdhar: ${money(closingData.credit)}\n*Total: ${money(closingData.total)}*`,
+                })
+              }
+            >
+              <Ionicons name="share-outline" size={16} color="#FFF" />
+              <Text style={[styles.heroCtaText, { color: '#FFF' }]}>Share Closing Summary</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>

@@ -8,7 +8,7 @@ export const SHOP_STORAGE_KEY = 'dukaanease.shopProfile';
 export type InvoiceShop = {
   name: string; address: string; phone?: string; gstin?: string;
   bankName?: string; upiId?: string; accountNo?: string; ifsc?: string; pan?: string;
-  defaultTaxPercent?: number; invoicePrefix?: string; termsText?: string;
+  defaultTaxPercent?: number; invoicePrefix?: string; termsText?: string; gstEnabled?: boolean;
 };
 
 export const DEFAULT_INVOICE_TERMS = [
@@ -585,4 +585,41 @@ export async function shareReportPdf(report: ReportPdfPayload, shop: InvoiceShop
   }
   const Print = await import('expo-print');
   await Print.printAsync({ html });
+}
+
+/** Open WhatsApp with a polite Udhar/credit payment reminder for a customer. */
+export async function shareUdharReminderOnWhatsApp(
+  customerName: string,
+  customerPhone: string,
+  dueAmount: number,
+  shop: InvoiceShop = DEFAULT_SHOP
+): Promise<void> {
+  const shopName = shop.name && shop.name !== DEFAULT_SHOP.name ? shop.name : 'VyapaarFlow Store';
+  const digits = normalizeWhatsAppPhone(customerPhone);
+  const text = [
+    `Namaskar ${customerName},`,
+    `This is a gentle reminder from *${shopName}* regarding your pending Udhar balance of *₹${dueAmount.toFixed(2)}*.`,
+    shop.upiId ? `You can pay via UPI: *${shop.upiId}*` : '',
+    `Thank you!`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const message = encodeURIComponent(text);
+  const deepLink = digits
+    ? `whatsapp://send?phone=${digits}&text=${message}`
+    : `whatsapp://send?text=${message}`;
+  const webLink = digits
+    ? `https://wa.me/${digits}?text=${message}`
+    : `https://wa.me/?text=${message}`;
+  const canOpenNative = await Linking.canOpenURL(deepLink).catch(() => false);
+  if (canOpenNative) {
+    await Linking.openURL(deepLink);
+    return;
+  }
+  const canOpenWeb = await Linking.canOpenURL(webLink).catch(() => false);
+  if (canOpenWeb) {
+    await Linking.openURL(webLink);
+    return;
+  }
+  throw new Error('WhatsApp is not installed on this device.');
 }
