@@ -360,7 +360,7 @@ export default function Dashboard() {
                 <Ionicons name="close" size={22} color={theme.colors.text} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.modalSub}>
+            <Text style={styles.recentMeta}>
               {displayBusiness} · {new Date().toLocaleDateString('en-IN')} ({closingData.count} bills)
             </Text>
             <View style={{ marginTop: 12, gap: 8 }}>
@@ -374,7 +374,7 @@ export default function Dashboard() {
               </View>
             </View>
             <TouchableOpacity
-              style={[styles.heroCta, { backgroundColor: theme.colors.primaryDark, justifyContent: 'center', marginTop: 16 }]}
+              style={[styles.heroButton, { backgroundColor: theme.colors.primaryDark, justifyContent: 'center', marginTop: 16 }]}
               onPress={() =>
                 Share.share({
                   title: `${displayBusiness} - Daily Closing`,
@@ -383,7 +383,7 @@ export default function Dashboard() {
               }
             >
               <Ionicons name="share-outline" size={16} color="#FFF" />
-              <Text style={[styles.heroCtaText, { color: '#FFF' }]}>Share Closing Summary</Text>
+              <Text style={[styles.heroButtonText, { color: '#FFF' }]}>Share Closing Summary</Text>
             </TouchableOpacity>
           </View>
         </View>
