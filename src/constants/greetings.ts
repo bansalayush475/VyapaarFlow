@@ -14,9 +14,9 @@ export const GREETINGS = [
   'जोहार',
 ] as const;
 
-const ROTATION_MS = 12 * 60 * 1000; // Rotate every 12 minutes
+const ROTATION_MS = 30 * 1000; // Rotate every 30 seconds
 
-/** Return the current greeting from the rotating 12-minute script. */
+/** Return the current greeting from the rotating script. */
 export function getCurrentGreeting(now = Date.now()): string {
   const index = Math.floor(now / ROTATION_MS) % GREETINGS.length;
   return GREETINGS[index];

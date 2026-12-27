@@ -41,7 +41,7 @@ export default function Dashboard() {
   const [greeting, setGreeting] = useState(() => getCurrentGreeting());
 
   useEffect(() => {
-    const timer = setInterval(() => setGreeting(getCurrentGreeting()), 60_000);
+    const timer = setInterval(() => setGreeting(getCurrentGreeting()), 10_000);
     return () => clearInterval(timer);
   }, []);
   const [refreshing, setRefreshing] = useState(false);
