@@ -5,7 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
-import { BUSINESS_TYPES } from '../src/constants/businessTypes';
+import { BUSINESS_TYPES, getBusinessTypeConfig } from '../src/constants/businessTypes';
 import { HelpSupportCard } from '../src/components/HelpSupportCard';
 import { exportBackupToFile, restoreBackupFromFile, runAutoBackup } from '../src/services/backup';
 import { applyOtaUpdate, checkForAppUpdates, openApkDownload } from '../src/services/updates';
@@ -54,6 +54,7 @@ export default function Settings() {
   const [showPassword, setShowPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [activeSection, setActiveSection] = useState<'none' | 'cloud' | 'backup' | 'updates' | 'help'>('none');
   const [otpCode, setOtpCode] = useState('');
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState('');
   const [verifySource, setVerifySource] = useState<'emailjs' | 'supabase' | null>(null);
@@ -296,7 +297,14 @@ export default function Settings() {
                     borderColor: active ? theme.colors.primaryDark : theme.colors.border,
                     backgroundColor: active ? theme.colors.primaryDark : theme.colors.background,
                   }}
-                  onPress={() => setProfile((prev) => ({ ...prev, businessType: bt.id }))}
+                  onPress={() => {
+                    const btConfig = getBusinessTypeConfig(bt.id);
+                    setProfile((prev) => ({
+                      ...prev,
+                      businessType: bt.id,
+                      termsText: btConfig.termsText,
+                    }));
+                  }}
                 >
                   <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#FFF' : theme.colors.text }}>
                     {bt.label}
@@ -339,7 +347,43 @@ export default function Settings() {
           </TouchableOpacity>
         </View>
 
-        <View style={[s.card, { marginTop: 16 }]}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+          {(
+            [
+              { id: 'cloud', label: 'Cloud & Sync', icon: 'cloud-outline' },
+              { id: 'backup', label: 'Data Backup', icon: 'shield-checkmark-outline' },
+              { id: 'updates', label: 'App Updates', icon: 'refresh-outline' },
+              { id: 'help', label: 'Help Me', icon: 'help-circle-outline' },
+            ] as const
+          ).map((btn) => {
+            const open = activeSection === btn.id;
+            return (
+              <TouchableOpacity
+                key={btn.id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: open ? theme.colors.primaryDark : theme.colors.border,
+                  backgroundColor: open ? theme.colors.primaryDark : theme.colors.surface,
+                }}
+                onPress={() => setActiveSection(open ? 'none' : btn.id)}
+              >
+                <Ionicons name={btn.icon} size={16} color={open ? '#FFF' : theme.colors.primaryDark} />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: open ? '#FFF' : theme.colors.text }}>
+                  {btn.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {activeSection === 'cloud' && (
+        <View style={[s.card, { marginTop: 12 }]}>
           <Text style={s.sectionTitle}>Business Cloud Account</Text>
           {syncStatus?.signedIn ? (
             <View>
@@ -434,7 +478,10 @@ export default function Settings() {
         </View>
 
         <View style={{ marginTop: 16 }}>
-          <View style={[s.card, { marginTop: 16 }]}>
+          )}
+
+        {activeSection === 'backup' && (
+        <View style={[s.card, { marginTop: 12 }]}>
           <Text style={s.sectionTitle}>Data Safety &amp; Backup</Text>
           <Text style={s.metaText}>
             Your invoices, customers, and inventory are automatically backed up locally and preserved during updates.
@@ -484,7 +531,10 @@ export default function Settings() {
           </View>
         </View>
 
-        <View style={[s.card, { marginTop: 16 }]}>
+        )}
+
+        {activeSection === 'updates' && (
+        <View style={[s.card, { marginTop: 12 }]}>
           <Text style={s.sectionTitle}>App Updates (v1.0.1)</Text>
           <Text style={s.metaText}>
             Check for instant over-the-air updates or newer APK releases. Billing works offline anytime.
@@ -520,7 +570,11 @@ export default function Settings() {
           </TouchableOpacity>
         </View>
 
-        <HelpSupportCard shopName={profile.name !== DEFAULT_SHOP.name ? profile.name : ''} />
+        )}
+
+        {activeSection === 'help' && (
+          <HelpSupportCard shopName={profile.name !== DEFAULT_SHOP.name ? profile.name : ''} />
+        )}
         </View>
 
         <View style={s.note}>

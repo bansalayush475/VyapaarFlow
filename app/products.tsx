@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, Alert, Modal } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { deleteProduct, listProducts, saveProduct } from '../src/db/repository';
 import type { Product } from '../src/types';
 import { theme } from '../src/constants/theme';
-import { formatQuantity } from '../src/services/invoice';
+import { getBusinessTypeConfig } from '../src/constants/businessTypes';
+import { formatQuantity, loadShopProfile } from '../src/services/invoice';
 import { tryBackgroundSync } from '../src/services/sync';
 
 const CATEGORIES = ['General', 'Grocery', 'Dairy', 'Snacks', 'Beverages', 'Other'];
@@ -32,9 +34,16 @@ export default function Products() {
   const [stock, setStock] = useState('');
   const [lowStockAt, setLowStockAt] = useState('5');
   const [unit, setUnit] = useState('pcs');
+  const [unitOptions, setUnitOptions] = useState<string[]>(UNITS);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
 
-  const load = useCallback(() => {
-    listProducts().then(setItems);
+  const load = useCallback(async () => {
+    const [list, shop] = await Promise.all([listProducts(), loadShopProfile()]);
+    setItems(list);
+    const bt = getBusinessTypeConfig(shop.businessType);
+    setUnitOptions(bt.units);
+    setUnit((prev) => (bt.units.includes(prev) ? prev : bt.defaultUnit));
   }, []);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -200,7 +209,35 @@ export default function Products() {
                     <Text style={s.cancelText}>Cancel</Text>
                   </TouchableOpacity>
                 </View>
-                <TextInput style={s.input} placeholder="Product name" placeholderTextColor={theme.colors.muted} value={name} onChangeText={setName} />
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                  <TextInput style={[s.input, { flex: 1, marginBottom: 0 }]} placeholder="Product name" placeholderTextColor={theme.colors.muted} value={name} onChangeText={setName} />
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: theme.colors.sageSoft,
+                      borderWidth: 1,
+                      borderColor: '#DCE5D5',
+                      borderRadius: 11,
+                      paddingHorizontal: 12,
+                      paddingVertical: 11,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                    onPress={async () => {
+                      if (!cameraPermission?.granted) {
+                        const res = await requestCameraPermission();
+                        if (!res.granted) {
+                          Alert.alert('Camera permission', 'Allow camera access to scan product barcodes.');
+                          return;
+                        }
+                      }
+                      setScannerOpen(true);
+                    }}
+                  >
+                    <Ionicons name="barcode-outline" size={18} color={theme.colors.primaryDark} />
+                    <Text style={{ color: theme.colors.primaryDark, fontWeight: '700', fontSize: 12 }}>Scan</Text>
+                  </TouchableOpacity>
+                </View>
                 <View style={s.row}>
                   <TextInput style={[s.input, s.half]} placeholder="Selling price ₹ *" placeholderTextColor={theme.colors.muted} keyboardType="decimal-pad" value={price} onChangeText={setPrice} />
                   <TextInput style={[s.input, s.half]} placeholder="Cost price ₹ (optional)" placeholderTextColor={theme.colors.muted} keyboardType="decimal-pad" value={purchasePrice} onChangeText={setPurchasePrice} />
@@ -214,7 +251,7 @@ export default function Products() {
                   <TextInput style={[s.input, s.half]} placeholder="SKU / Code (optional)" placeholderTextColor={theme.colors.muted} value={sku} onChangeText={setSku} />
                 </View>
                 <View style={s.pillRow}>
-                  {UNITS.map((u) => (
+                  {unitOptions.map((u) => (
                     <TouchableOpacity key={u} style={[s.miniPill, unit === u && s.miniPillActive]} onPress={() => setUnit(u)}>
                       <Text style={[s.miniPillText, unit === u && { color: '#FFF' }]}>{u}</Text>
                     </TouchableOpacity>
@@ -260,6 +297,36 @@ export default function Products() {
           </View>
         )}
       />
+      <Modal visible={scannerOpen} transparent animationType="slide" onRequestClose={() => setScannerOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 18 }}>
+          <View style={{ backgroundColor: theme.colors.surface, borderRadius: 18, padding: 14 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: '800', color: theme.colors.text }}>Scan Product Barcode</Text>
+              <TouchableOpacity onPress={() => setScannerOpen(false)}>
+                <Ionicons name="close" size={22} color={theme.colors.text} />
+              </TouchableOpacity>
+            </View>
+            <View style={{ height: 260, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' }}>
+              <CameraView
+                style={{ flex: 1 }}
+                facing="back"
+                onBarcodeScanned={({ data }) => {
+                  setScannerOpen(false);
+                  const code = String(data || '').trim();
+                  const existing = items.find((p) => p.sku.toLowerCase() === code.toLowerCase());
+                  if (existing) {
+                    startEdit(existing);
+                    Alert.alert('Product found', `Loaded "${existing.name}" for editing.`);
+                  } else {
+                    setSku(code);
+                    Alert.alert('Barcode scanned', `Barcode "${code}" added. Enter the product name and price to save.`);
+                  }
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
