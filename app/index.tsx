@@ -374,7 +374,16 @@ export default function Dashboard() {
               </View>
             </View>
             <TouchableOpacity
-              style={[styles.heroButton, { backgroundColor: theme.colors.primaryDark, justifyContent: 'center', marginTop: 16 }]}
+              style={{
+                backgroundColor: theme.colors.primaryDark,
+                borderRadius: 12,
+                paddingVertical: 13,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                marginTop: 16,
+              }}
               onPress={() =>
                 Share.share({
                   title: `${displayBusiness} - Daily Closing`,
@@ -383,7 +392,7 @@ export default function Dashboard() {
               }
             >
               <Ionicons name="share-outline" size={16} color="#FFF" />
-              <Text style={[styles.heroButtonText, { color: '#FFF' }]}>Share Closing Summary</Text>
+              <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>Share Closing Summary</Text>
             </TouchableOpacity>
           </View>
         </View>
