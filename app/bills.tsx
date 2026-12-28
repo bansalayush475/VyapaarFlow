@@ -79,6 +79,7 @@ export default function BillsScreen() {
   const [waModalBill, setWaModalBill] = useState<SaleHistoryItem | null>(null);
   const [waPhone, setWaPhone] = useState('');
   const [payModalBill, setPayModalBill] = useState<SaleHistoryItem | null>(null);
+  const [settleModalBill, setSettleModalBill] = useState<SaleHistoryItem | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState<'cash' | 'upi' | 'card'>('cash');
   const [editBill, setEditBill] = useState<SaleHistoryItem | null>(null);
@@ -185,22 +186,21 @@ export default function BillsScreen() {
   };
 
   const settleCreditBill = (item: SaleHistoryItem) => {
-    const settle = async (mode: 'cash' | 'upi' | 'card') => {
-      await markSalePaid(item.id, mode);
-      setDetails((prev) => {
-        const next = { ...prev };
-        delete next[item.id];
-        return next;
-      });
-      await load();
-      tryBackgroundSync();
-    };
-    Alert.alert('Settle Credit (Udhar) Bill', `Mark ${item.invoiceNo} (${money(item.total)}) as paid via:`, [
-      { text: 'Cash', onPress: () => settle('cash') },
-      { text: 'UPI', onPress: () => settle('upi') },
-      { text: 'Card', onPress: () => settle('card') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setSettleModalBill(item);
+  };
+
+  const confirmSettleMode = async (mode: 'cash' | 'upi' | 'card') => {
+    if (!settleModalBill) return;
+    const target = settleModalBill;
+    setSettleModalBill(null);
+    await markSalePaid(target.id, mode);
+    setDetails((prev) => {
+      const next = { ...prev };
+      delete next[target.id];
+      return next;
+    });
+    await load();
+    tryBackgroundSync();
   };
 
   const confirmReturnOrCancel = (item: SaleHistoryItem, type: 'returned' | 'cancelled') => {
@@ -692,6 +692,47 @@ export default function BillsScreen() {
                 <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Save</Text>
               </Pressable>
             </View>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={Boolean(settleModalBill)} transparent animationType="fade" onRequestClose={() => setSettleModalBill(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.modalTitle}>Mark Bill as Paid</Text>
+              <Pressable onPress={() => setSettleModalBill(null)} hitSlop={10}>
+                <Ionicons name="close" size={22} color={theme.colors.text} />
+              </Pressable>
+            </View>
+            <Text style={styles.modalSub}>
+              {settleModalBill?.invoiceNo} · {settleModalBill?.customerName || 'Walk-in Customer'} · {money(settleModalBill?.total ?? 0)}
+            </Text>
+            <Text style={{ fontSize: 12, color: theme.colors.muted, marginTop: 6, marginBottom: 12 }}>
+              Select payment method received (or close if tapped by mistake):
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(['cash', 'upi', 'card'] as const).map((m) => (
+                <Pressable
+                  key={m}
+                  style={{
+                    flex: 1,
+                    backgroundColor: theme.colors.primaryDark,
+                    borderRadius: 12,
+                    paddingVertical: 12,
+                    alignItems: 'center',
+                  }}
+                  onPress={() => confirmSettleMode(m)}
+                >
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>{m.toUpperCase()}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              style={[styles.modalCancel, { alignItems: 'center', marginTop: 12 }]}
+              onPress={() => setSettleModalBill(null)}
+            >
+              <Text style={styles.modalCancelText}>Close (Cancel)</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>

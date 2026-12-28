@@ -9,8 +9,9 @@ export type InvoiceShop = {
   name: string; address: string; phone?: string; gstin?: string;
   bankName?: string; upiId?: string; accountNo?: string; ifsc?: string; pan?: string;
   ownerName?: string; ownerPhone?: string; owner2Name?: string; owner2Phone?: string;
-  defaultTaxPercent?: number; invoicePrefix?: string; termsText?: string; gstEnabled?: boolean;
+  defaultTaxPercent?: number; invoicePrefix?: string; invoiceStartNumber?: number; termsText?: string; gstEnabled?: boolean;
   businessType?: string; logoUri?: string;
+  subscriptionPlan?: string; subscriptionValidTill?: string;
 };
 
 export const DEFAULT_INVOICE_TERMS = [
@@ -107,8 +108,8 @@ export function buildInvoiceText(sale: Sale, lines: CartLine[], shop: InvoiceSho
   const parts = [
     `*${shopName}*`,
     shop.address && shop.address !== DEFAULT_SHOP.address ? shop.address : '',
-    shop.ownerName || shop.ownerPhone ? `Owner: ${[shop.ownerName, shop.ownerPhone].filter(Boolean).join(' · ')}` : '',
-    shop.owner2Name || shop.owner2Phone ? `Co-Owner: ${[shop.owner2Name, shop.owner2Phone].filter(Boolean).join(' · ')}` : '',
+    shop.ownerName || shop.ownerPhone ? [shop.ownerName, shop.ownerPhone].filter(Boolean).join(' · ') : '',
+    shop.owner2Name || shop.owner2Phone ? [shop.owner2Name, shop.owner2Phone].filter(Boolean).join(' · ') : '',
     shop.phone ? `Phone: ${shop.phone}` : '',
     shop.gstin ? `GSTIN: ${shop.gstin}` : '',
     '',
@@ -174,7 +175,10 @@ export function buildInvoiceHtml(
   html, body { height: 100%; margin: 0; padding: 0; }
   body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 11px; background: #fff; }
   .sheet { border: 1.5px solid #222; width: 100%; min-height: 277mm; display: flex; flex-direction: column; }
-  .shop { text-align: center; padding: 18px 14px 14px; border-bottom: 1.5px solid #222; }
+  .shop { position: relative; text-align: center; padding: 14px 14px 14px; border-bottom: 1.5px solid #222; }
+  .corner-row { display: table; width: 100%; table-layout: fixed; margin-bottom: 6px; font-size: 10.5px; line-height: 1.35; color: #111; }
+  .corner-left { display: table-cell; width: 50%; text-align: left; vertical-align: top; }
+  .corner-right { display: table-cell; width: 50%; text-align: right; vertical-align: top; }
   .shop h1 { font-size: 21px; font-weight: 800; margin: 0 0 6px; letter-spacing: 0.4px; text-transform: uppercase; }
   .shop p { margin: 2px 0; font-size: 11px; color: #222; }
   .title-gap { height: 7px; border-bottom: 1.5px solid #222; }
@@ -218,11 +222,26 @@ export function buildInvoiceHtml(
 <body>
   <div class="sheet">
     <header class="shop">
+      ${
+        shop.ownerName || shop.ownerPhone || shop.owner2Name || shop.owner2Phone
+          ? `<div class="corner-row">
+              <div class="corner-left">
+                ${shop.ownerName ? `<b>${esc(shop.ownerName)}</b><br/>` : ''}
+                ${shop.ownerPhone ? `${esc(shop.ownerPhone)}` : ''}
+              </div>
+              <div class="corner-right">
+                ${
+                  shop.owner2Name || shop.owner2Phone
+                    ? `${shop.owner2Name ? `<b>${esc(shop.owner2Name)}</b><br/>` : ''}${shop.owner2Phone ? `${esc(shop.owner2Phone)}` : ''}`
+                    : ''
+                }
+              </div>
+            </div>`
+          : ''
+      }
       ${shop.logoUri ? `<img src="${esc(shop.logoUri)}" style="max-height:46px;max-width:140px;object-fit:contain;margin-bottom:6px;" /><br/>` : ''}
       <h1>${esc(resolvedShopName)}</h1>
       <p>${esc(shop.address)}</p>
-      ${shop.ownerName || shop.ownerPhone ? `<p><b>Owner:</b> ${esc(shop.ownerName || '')}${shop.ownerName && shop.ownerPhone ? ' · ' : ''}${esc(shop.ownerPhone || '')}</p>` : ''}
-      ${shop.owner2Name || shop.owner2Phone ? `<p><b>Co-Owner:</b> ${esc(shop.owner2Name || '')}${shop.owner2Name && shop.owner2Phone ? ' · ' : ''}${esc(shop.owner2Phone || '')}</p>` : ''}
       ${shop.phone ? `<p>Phone: ${esc(shop.phone)}</p>` : ''}
       ${shop.gstin ? `<p>GSTIN: ${esc(shop.gstin)}</p>` : ''}
     </header>

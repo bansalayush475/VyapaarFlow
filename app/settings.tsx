@@ -48,8 +48,11 @@ const fields: {
   { key: 'bankName', label: 'Bank name', placeholder: 'Bank name' },
   { key: 'accountNo', label: 'Bank account number', placeholder: 'Account number' },
   { key: 'ifsc', label: 'IFSC code', placeholder: 'Bank IFSC', autoCaps: 'characters' },
-  { key: 'invoicePrefix', label: 'Invoice prefix (fixed for every bill)', placeholder: 'INV-', autoCaps: 'characters' },
+  { key: 'invoicePrefix', label: 'Invoice series prefix (e.g. INV- or SK-)', placeholder: 'INV-', autoCaps: 'characters' },
+  { key: 'invoiceStartNumber', label: 'Invoice starting number (e.g. 1 → 0001)', placeholder: '1', keyboardType: 'phone-pad' },
   { key: 'termsText', label: 'Invoice Terms & Conditions (fixed for every bill)', placeholder: DEFAULT_INVOICE_TERMS },
+  { key: 'subscriptionPlan', label: 'Subscription plan (saved record)', placeholder: 'e.g. Free / Pro Yearly' },
+  { key: 'subscriptionValidTill', label: 'Subscription valid till (DD-MM-YYYY)', placeholder: 'e.g. 31-12-2027' },
 ];
 
 export default function Settings() {

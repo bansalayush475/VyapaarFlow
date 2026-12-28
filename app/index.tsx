@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
   content: { padding: 18, paddingBottom: 24 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  eyebrow: { fontSize: 11, letterSpacing: 1.5, color: theme.colors.primary, fontWeight: '800' },
+  eyebrow: { fontSize: 18, letterSpacing: 0.4, color: theme.colors.primaryDark, fontWeight: '900', marginBottom: 2 },
   title: { fontSize: 25, fontWeight: '900', color: theme.colors.text, marginTop: 3 },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   recordBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: theme.colors.sageSoft, borderWidth: 1, borderColor: '#D6E2D0', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },

@@ -8,6 +8,7 @@ import {
   type StoredSyncItem,
 } from './fallbackStorage';
 import type { Product, Customer, CartLine, Sale } from '../types';
+import { loadShopProfile } from '../services/invoice';
 
 const id = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 const now = () => new Date().toISOString();
@@ -434,7 +435,37 @@ export async function createSale(
   const subtotal=lines.reduce((sum,line)=>sum+line.product.sellingPrice*line.quantity,0);
   const safeDiscount=Math.max(0,Math.min(discount,subtotal)); const taxable=Math.max(0,subtotal-safeDiscount);
   const tax=taxable*taxRate/100; const total=taxable+tax;
-  const invoiceNo=`VF-${new Date().toISOString().slice(0,10).replaceAll('-','')}-${saleId.slice(-5).toUpperCase()}`;
+  const shop = await loadShopProfile();
+  const rawPrefix = (shop.invoicePrefix ?? 'INV-').trim().toUpperCase() || 'INV-';
+  const startNum = Math.max(1, Math.floor(Number(shop.invoiceStartNumber) || 1));
+  let nextSeq = startNum;
+  if (!db) {
+    const existingSales = await readTable<Sale>('sales');
+    for (const s of existingSales) {
+      if (s.invoiceNo.toUpperCase().startsWith(rawPrefix)) {
+        const tail = s.invoiceNo.slice(rawPrefix.length).match(/^(\d+)/);
+        if (tail) {
+          const parsed = parseInt(tail[1], 10);
+          if (!Number.isNaN(parsed) && parsed >= nextSeq) nextSeq = parsed + 1;
+        }
+      }
+    }
+  } else {
+    const existingRows = await db.getAllAsync<{ invoice_no: string }>(
+      'SELECT invoice_no FROM sales WHERE UPPER(invoice_no) LIKE ?',
+      `${rawPrefix}%`
+    );
+    for (const row of existingRows) {
+      if (row.invoice_no.toUpperCase().startsWith(rawPrefix)) {
+        const tail = row.invoice_no.slice(rawPrefix.length).match(/^(\d+)/);
+        if (tail) {
+          const parsed = parseInt(tail[1], 10);
+          if (!Number.isNaN(parsed) && parsed >= nextSeq) nextSeq = parsed + 1;
+        }
+      }
+    }
+  }
+  const invoiceNo = `${rawPrefix}${String(nextSeq).padStart(4, '0')}`;
   const syncPayload = JSON.stringify({saleId,invoiceNo,customerId,customerName,customerAddress:cleanAddress,lines,subtotal,discount:safeDiscount,tax,total,paymentMode,createdAt:stamp});
   if (!db) {
     const [products, sales, saleItems, syncQueue] = await Promise.all([
