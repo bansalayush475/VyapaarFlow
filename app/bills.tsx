@@ -296,65 +296,19 @@ export default function BillsScreen() {
           </View>
         )}
 
-        <View style={styles.cardBottom}>
-          <View style={styles.leftFoot}>
-            <Text style={styles.itemCount}>
-              {item.itemCount} line{item.itemCount === 1 ? '' : 's'}
-            </Text>
-            {item.paymentMode === 'credit' && item.status !== 'returned' && item.status !== 'cancelled' && (
-              <>
-                <Pressable onPress={() => settleCreditBill(item)}>
-                  <Text style={styles.settleLink}>Mark Paid</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const due = Math.max(0, item.total - (item.paidAmount ?? 0));
-                    setPayAmount(due.toFixed(0));
-                    setPayMode('cash');
-                    setPayModalBill(item);
-                  }}
-                >
-                  <Text style={[styles.settleLink, { color: theme.colors.primaryDark }]}>Add Payment</Text>
-                </Pressable>
-              </>
-            )}
-            {item.status !== 'returned' && item.status !== 'cancelled' && (
-              <>
-                <Pressable
-                  onPress={async () => {
-                    const [detail, prods] = await Promise.all([getSaleDetail(item.id), listProducts()]);
-                    if (!detail) return;
-                    setEditBill(item);
-                    setEditLines(detail.lines.map((l) => ({ ...l })));
-                    setEditProducts(prods);
-                    setEditSearch('');
-                    setEditDiscount(String(detail.sale.discount ?? 0));
-                    setEditTax(String(detail.sale.tax ?? 0));
-                  }}
-                >
-                  <Text style={[styles.settleLink, { color: theme.colors.primaryDark }]}>Edit</Text>
-                </Pressable>
-                <Pressable onPress={() => confirmReturnOrCancel(item, 'returned')}>
-                  <Text style={[styles.settleLink, { color: theme.colors.danger }]}>Return</Text>
-                </Pressable>
-                <Pressable onPress={() => confirmReturnOrCancel(item, 'cancelled')}>
-                  <Text style={[styles.settleLink, { color: theme.colors.muted }]}>Cancel</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-          <View style={styles.actions}>
-            <Pressable style={styles.waButton} onPress={() => openWhatsAppPrompt(item)} disabled={sharing === item.id}>
+        <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <Pressable style={[styles.waButton, { flex: 1, justifyContent: 'center' }]} onPress={() => openWhatsAppPrompt(item)} disabled={sharing === item.id}>
               <Ionicons name="logo-whatsapp" size={14} color="#fff" />
               <Text style={styles.shareText}>WhatsApp</Text>
             </Pressable>
             <Pressable style={styles.printButton} onPress={() => shareOldBill(item.id)} disabled={sharing === item.id}>
-              <Ionicons name="share-outline" size={14} color={theme.colors.primaryDark} />
+              <Ionicons name="share-outline" size={15} color={theme.colors.primaryDark} />
             </Pressable>
             <Pressable style={styles.printButton} onPress={() => printOldBill(item.id)} disabled={sharing === item.id}>
-              <Ionicons name="print-outline" size={14} color={theme.colors.primaryDark} />
+              <Ionicons name="print-outline" size={15} color={theme.colors.primaryDark} />
             </Pressable>
-            <Pressable style={styles.shareButton} onPress={() => openOldBillPdf(item.id)} disabled={sharing === item.id}>
+            <Pressable style={[styles.shareButton, { flex: 1, justifyContent: 'center' }]} onPress={() => openOldBillPdf(item.id)} disabled={sharing === item.id}>
               {sharing === item.id ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
@@ -363,6 +317,94 @@ export default function BillsScreen() {
               <Text style={styles.shareText}>{sharing === item.id ? 'Opening' : 'PDF'}</Text>
             </Pressable>
           </View>
+
+          {item.status !== 'returned' && item.status !== 'cancelled' && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {item.paymentMode === 'credit' && (
+                <>
+                  <Pressable
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: '#FFF4E8',
+                      borderWidth: 1,
+                      borderColor: '#F3D2AE',
+                    }}
+                    onPress={() => settleCreditBill(item)}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: theme.colors.warning }}>Mark Paid</Text>
+                  </Pressable>
+                  <Pressable
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: theme.colors.sageSoft,
+                      borderWidth: 1,
+                      borderColor: '#DCE5D5',
+                    }}
+                    onPress={() => {
+                      const due = Math.max(0, item.total - (item.paidAmount ?? 0));
+                      setPayAmount(due.toFixed(0));
+                      setPayMode('cash');
+                      setPayModalBill(item);
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: theme.colors.primaryDark }}>Add Payment</Text>
+                  </Pressable>
+                </>
+              )}
+              <Pressable
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: theme.colors.sageSoft,
+                  borderWidth: 1,
+                  borderColor: '#DCE5D5',
+                }}
+                onPress={async () => {
+                  const [detail, prods] = await Promise.all([getSaleDetail(item.id), listProducts()]);
+                  if (!detail) return;
+                  setEditBill(item);
+                  setEditLines(detail.lines.map((l) => ({ ...l })));
+                  setEditProducts(prods);
+                  setEditSearch('');
+                  setEditDiscount(String(detail.sale.discount ?? 0));
+                  setEditTax(String(detail.sale.tax ?? 0));
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: theme.colors.primaryDark }}>Edit</Text>
+              </Pressable>
+              <Pressable
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: '#FDECEC',
+                  borderWidth: 1,
+                  borderColor: '#F6C8C8',
+                }}
+                onPress={() => confirmReturnOrCancel(item, 'returned')}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: theme.colors.danger }}>Return</Text>
+              </Pressable>
+              <Pressable
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: theme.colors.background,
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                }}
+                onPress={() => confirmReturnOrCancel(item, 'cancelled')}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: theme.colors.muted }}>Cancel</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       </View>
     );
