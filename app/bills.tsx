@@ -17,9 +17,11 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
 import {
+  cancelOrReturnSale,
   getSaleDetail,
   listSales,
   markSalePaid,
+  recordPartialPayment,
   type SaleDetail,
   type SaleHistoryItem,
 } from '../src/db/repository';
@@ -74,6 +76,9 @@ export default function BillsScreen() {
   const [error, setError] = useState('');
   const [waModalBill, setWaModalBill] = useState<SaleHistoryItem | null>(null);
   const [waPhone, setWaPhone] = useState('');
+  const [payModalBill, setPayModalBill] = useState<SaleHistoryItem | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMode, setPayMode] = useState<'cash' | 'upi' | 'card'>('cash');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -190,6 +195,36 @@ export default function BillsScreen() {
     ]);
   };
 
+  const confirmReturnOrCancel = (item: SaleHistoryItem, type: 'returned' | 'cancelled') => {
+    const label = type === 'returned' ? 'Return Bill' : 'Cancel Bill';
+    Alert.alert(
+      label,
+      `${type === 'returned' ? 'Mark' : 'Cancel'} ${item.invoiceNo} (${money(item.total)})? Sold item quantities will be automatically added back to stock.`,
+      [
+        { text: 'Keep Bill', style: 'cancel' },
+        {
+          text: label,
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await cancelOrReturnSale(item.id, type);
+              setDetails((prev) => {
+                const next = { ...prev };
+                delete next[item.id];
+                return next;
+              });
+              await load();
+              tryBackgroundSync();
+              Alert.alert('Done', `Bill ${item.invoiceNo} marked as ${type} and stock restored.`);
+            } catch (e: any) {
+              Alert.alert('Failed', e?.message || 'Could not update bill.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const filteredRows = rows.filter((r) => modeFilter === 'all' || r.paymentMode === modeFilter);
 
   const renderItem = ({ item }: { item: SaleHistoryItem }) => {
@@ -207,10 +242,23 @@ export default function BillsScreen() {
             </Text>
           </View>
           <View style={styles.amountBox}>
-            <Text style={styles.amount}>{money(item.total)}</Text>
-            <Text style={[styles.payment, item.paymentMode === 'credit' && { color: theme.colors.warning }]}>
-              {item.paymentMode.toUpperCase()}
+            <Text style={[styles.amount, (item.status === 'cancelled' || item.status === 'returned') && { textDecorationLine: 'line-through', color: theme.colors.muted }]}>
+              {money(item.total)}
             </Text>
+            {item.status === 'returned' || item.status === 'cancelled' ? (
+              <Text style={[styles.payment, { color: theme.colors.danger }]}>
+                {item.status.toUpperCase()}
+              </Text>
+            ) : (
+              <Text style={[styles.payment, item.paymentMode === 'credit' && { color: theme.colors.warning }]}>
+                {item.paymentMode.toUpperCase()}
+              </Text>
+            )}
+            {item.paymentMode === 'credit' && item.status !== 'returned' && item.status !== 'cancelled' && (item.paidAmount ?? 0) > 0 && (
+              <Text style={[styles.expandHint, { color: theme.colors.warning }]}>
+                Due {money(Math.max(0, item.total - (item.paidAmount ?? 0)))}
+              </Text>
+            )}
             <Text style={styles.expandHint}>{isExpanded ? 'Hide items ▲' : 'View items ▼'}</Text>
           </View>
         </Pressable>
@@ -245,10 +293,32 @@ export default function BillsScreen() {
             <Text style={styles.itemCount}>
               {item.itemCount} line{item.itemCount === 1 ? '' : 's'}
             </Text>
-            {item.paymentMode === 'credit' && (
-              <Pressable onPress={() => settleCreditBill(item)}>
-                <Text style={styles.settleLink}>Mark Paid</Text>
-              </Pressable>
+            {item.paymentMode === 'credit' && item.status !== 'returned' && item.status !== 'cancelled' && (
+              <>
+                <Pressable onPress={() => settleCreditBill(item)}>
+                  <Text style={styles.settleLink}>Mark Paid</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    const due = Math.max(0, item.total - (item.paidAmount ?? 0));
+                    setPayAmount(due.toFixed(0));
+                    setPayMode('cash');
+                    setPayModalBill(item);
+                  }}
+                >
+                  <Text style={[styles.settleLink, { color: theme.colors.primaryDark }]}>Add Payment</Text>
+                </Pressable>
+              </>
+            )}
+            {item.status !== 'returned' && item.status !== 'cancelled' && (
+              <>
+                <Pressable onPress={() => confirmReturnOrCancel(item, 'returned')}>
+                  <Text style={[styles.settleLink, { color: theme.colors.danger }]}>Return</Text>
+                </Pressable>
+                <Pressable onPress={() => confirmReturnOrCancel(item, 'cancelled')}>
+                  <Text style={[styles.settleLink, { color: theme.colors.muted }]}>Cancel</Text>
+                </Pressable>
+              </>
             )}
           </View>
           <View style={styles.actions}>
@@ -353,6 +423,79 @@ export default function BillsScreen() {
             <TouchableOpacity style={styles.modalCancel} onPress={() => setWaModalBill(null)}>
               <Text style={styles.modalCancelText}>Cancel</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={Boolean(payModalBill)} transparent animationType="fade" onRequestClose={() => setPayModalBill(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Record Partial Payment</Text>
+            <Text style={styles.modalSub}>
+              {payModalBill?.invoiceNo} · Total {money(payModalBill?.total ?? 0)} · Paid {money(payModalBill?.paidAmount ?? 0)} · Due{' '}
+              {money(Math.max(0, (payModalBill?.total ?? 0) - (payModalBill?.paidAmount ?? 0)))}
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              value={payAmount}
+              onChangeText={setPayAmount}
+              placeholder="Amount received (₹)"
+              placeholderTextColor={theme.colors.muted}
+              keyboardType="decimal-pad"
+            />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              {(['cash', 'upi', 'card'] as const).map((m) => (
+                <Pressable
+                  key={m}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 9,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: payMode === m ? theme.colors.primaryDark : theme.colors.border,
+                    backgroundColor: payMode === m ? theme.colors.primaryDark : theme.colors.background,
+                    alignItems: 'center',
+                  }}
+                  onPress={() => setPayMode(m)}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: payMode === m ? '#FFF' : theme.colors.text }}>
+                    {m.toUpperCase()}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <Pressable style={[styles.modalCancel, { flex: 1, alignItems: 'center' }]} onPress={() => setPayModalBill(null)}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={{
+                  flex: 1,
+                  backgroundColor: theme.colors.primaryDark,
+                  borderRadius: 12,
+                  paddingVertical: 12,
+                  alignItems: 'center',
+                }}
+                onPress={async () => {
+                  if (!payModalBill) return;
+                  try {
+                    const res = await recordPartialPayment(payModalBill.id, Number(payAmount), payMode);
+                    setPayModalBill(null);
+                    await load();
+                    tryBackgroundSync();
+                    Alert.alert(
+                      res.settled ? 'Bill Settled!' : 'Payment Recorded',
+                      res.settled
+                        ? `${payModalBill.invoiceNo} is now fully paid.`
+                        : `Paid ${money(res.paidAmount)} total. Remaining due: ${money(res.remaining)}.`
+                    );
+                  } catch (e: any) {
+                    Alert.alert('Invalid amount', e?.message || 'Could not record payment.');
+                  }
+                }}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>Save Payment</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
       </Modal>

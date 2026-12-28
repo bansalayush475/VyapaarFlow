@@ -190,11 +190,13 @@ export async function listCustomerSummaries(): Promise<CustomerSummary[]> {
   const [customers, sales] = await Promise.all([listCustomers(), listSales()]);
   const stats = new Map<string, { billCount: number; totalSpent: number; creditDue: number }>();
   for (const s of sales) {
-    if (!s.customerId) continue;
+    if (!s.customerId || s.status === 'cancelled' || s.status === 'returned') continue;
     const prev = stats.get(s.customerId) ?? { billCount: 0, totalSpent: 0, creditDue: 0 };
     prev.billCount += 1;
     prev.totalSpent += s.total;
-    if (s.paymentMode === 'credit') prev.creditDue += s.total;
+    if (s.paymentMode === 'credit') {
+      prev.creditDue += Math.max(0, s.total - (s.paidAmount ?? 0));
+    }
     stats.set(s.customerId, prev);
   }
   return customers.map((c) => {
@@ -219,9 +221,113 @@ export async function markSalePaid(saleId: string, mode: 'cash' | 'upi' | 'card'
     return;
   }
   await db.withTransactionAsync(async () => {
-    await db.runAsync('UPDATE sales SET payment_mode=?, synced=0 WHERE id=?', mode, saleId);
+    await db.runAsync('UPDATE sales SET payment_mode=?, paid_amount=total, synced=0 WHERE id=?', mode, saleId);
     await db.runAsync('INSERT INTO sync_queue(id,entity,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?,?)',
       id(), 'sale', saleId, 'settle', syncPayload, stamp);
+  });
+}
+
+/** Record a partial Udhar payment against a credit bill and settle automatically once fully paid. */
+export async function recordPartialPayment(
+  saleId: string,
+  amount: number,
+  mode: 'cash' | 'upi' | 'card'
+): Promise<{ paidAmount: number; remaining: number; settled: boolean }> {
+  const cleanAmount = Math.max(0, Number(amount) || 0);
+  if (cleanAmount <= 0) throw new Error('Enter a valid payment amount greater than 0.');
+  const db = await getDb();
+  const stamp = now();
+
+  if (!db) {
+    const [sales, syncQueue] = await Promise.all([
+      readTable<Sale>('sales'),
+      readTable<StoredSyncItem>('syncQueue'),
+    ]);
+    const target = sales.find((s) => s.id === saleId);
+    if (!target) throw new Error('Bill not found.');
+    const nextPaid = Math.min(target.total, (target.paidAmount ?? 0) + cleanAmount);
+    const settled = nextPaid >= target.total - 0.01;
+    const nextSales = sales.map((s) =>
+      s.id === saleId
+        ? { ...s, paidAmount: settled ? s.total : nextPaid, paymentMode: settled ? mode : s.paymentMode, synced: 0 }
+        : s
+    );
+    if (settled) {
+      syncQueue.push({
+        id: id(), entity: 'sale', entityId: saleId, operation: 'settle',
+        payload: JSON.stringify({ saleId, paymentMode: mode, settledAt: stamp }), createdAt: stamp, attempts: 0,
+      });
+    }
+    await Promise.all([writeTable('sales', nextSales), writeTable('syncQueue', syncQueue)]);
+    return { paidAmount: settled ? target.total : nextPaid, remaining: Math.max(0, target.total - nextPaid), settled };
+  }
+
+  let result = { paidAmount: 0, remaining: 0, settled: false };
+  await db.withTransactionAsync(async () => {
+    const row = await db.getFirstAsync<{ total: number; paid_amount: number }>(
+      'SELECT total, COALESCE(paid_amount, 0) AS paid_amount FROM sales WHERE id=?',
+      saleId
+    );
+    if (!row) throw new Error('Bill not found.');
+    const nextPaid = Math.min(row.total, (row.paid_amount ?? 0) + cleanAmount);
+    const settled = nextPaid >= row.total - 0.01;
+    const finalPaid = settled ? row.total : nextPaid;
+    if (settled) {
+      await db.runAsync('UPDATE sales SET payment_mode=?, paid_amount=?, synced=0 WHERE id=?', mode, finalPaid, saleId);
+      await db.runAsync(
+        'INSERT INTO sync_queue(id,entity,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?,?)',
+        id(), 'sale', saleId, 'settle', JSON.stringify({ saleId, paymentMode: mode, settledAt: stamp }), stamp
+      );
+    } else {
+      await db.runAsync('UPDATE sales SET paid_amount=?, synced=0 WHERE id=?', finalPaid, saleId);
+    }
+    result = { paidAmount: finalPaid, remaining: Math.max(0, row.total - finalPaid), settled };
+  });
+  return result;
+}
+
+/** Cancel or return an invoice and automatically restore sold item quantities back to stock. */
+export async function cancelOrReturnSale(saleId: string, status: 'returned' | 'cancelled'): Promise<void> {
+  const db = await getDb();
+  const stamp = now();
+
+  if (!db) {
+    const [sales, saleItems, products] = await Promise.all([
+      readTable<Sale>('sales'),
+      readTable<StoredSaleItem>('saleItems'),
+      readTable<StoredProduct>('products'),
+    ]);
+    const target = sales.find((s) => s.id === saleId);
+    if (!target) throw new Error('Bill not found.');
+    if (target.status === 'returned' || target.status === 'cancelled') return;
+
+    const items = saleItems.filter((item) => item.saleId === saleId);
+    const qtyByProduct = new Map<string, number>();
+    for (const item of items) {
+      qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + item.quantity);
+    }
+    const nextProducts = products.map((p) => {
+      const restore = qtyByProduct.get(p.id);
+      return restore ? { ...p, stock: p.stock + restore, updatedAt: stamp } : p;
+    });
+    const nextSales = sales.map((s) => (s.id === saleId ? { ...s, status, synced: 0 } : s));
+    await Promise.all([writeTable('products', nextProducts), writeTable('sales', nextSales)]);
+    return;
+  }
+
+  await db.withTransactionAsync(async () => {
+    const row = await db.getFirstAsync<{ status: string }>('SELECT COALESCE(status, \'active\') AS status FROM sales WHERE id=?', saleId);
+    if (!row) throw new Error('Bill not found.');
+    if (row.status === 'returned' || row.status === 'cancelled') return;
+
+    const items = await db.getAllAsync<{ product_id: string; quantity: number }>(
+      'SELECT product_id, quantity FROM sale_items WHERE sale_id=?',
+      saleId
+    );
+    for (const item of items) {
+      await db.runAsync('UPDATE products SET stock=stock+?, updated_at=? WHERE id=?', item.quantity, stamp, item.product_id);
+    }
+    await db.runAsync('UPDATE sales SET status=?, synced=0 WHERE id=?', status, saleId);
   });
 }
 
@@ -329,6 +435,8 @@ export async function listSales(search = ''): Promise<SaleHistoryItem[]> {
     id:r.id, invoiceNo:r.invoice_no, customerId:r.customer_id, customerName:r.customer_name,
     customerAddress: r.resolved_address ?? '',
     subtotal:r.subtotal, discount:r.discount, tax:r.tax, total:r.total,
+    paidAmount: r.paid_amount ?? 0,
+    status: (r.status === 'returned' || r.status === 'cancelled' ? r.status : 'active'),
     paymentMode:r.payment_mode, createdAt:r.created_at, synced:r.synced,
     itemCount:r.item_count ?? 0, customerPhone:r.customer_phone ?? ''
   }));

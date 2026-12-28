@@ -9,5 +9,7 @@ export type Sale = {
   id: string; invoiceNo: string; customerId: string | null; customerName: string;
   customerAddress?: string;
   subtotal: number; discount: number; tax: number; total: number;
+  paidAmount?: number;
+  status?: 'active' | 'returned' | 'cancelled';
   paymentMode: 'cash' | 'upi' | 'card' | 'credit'; createdAt: string; synced: number;
 };

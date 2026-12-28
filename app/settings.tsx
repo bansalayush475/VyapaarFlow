@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch, Image, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
 import { BUSINESS_TYPES, getBusinessTypeConfig } from '../src/constants/businessTypes';
+import { getAppLanguage, LANGUAGE_OPTIONS, setAppLanguage, type AppLanguage } from '../src/constants/i18n';
+import { getAppLockPin, setAppLockPin } from '../src/components/PinLockGate';
 import { HelpSupportCard } from '../src/components/HelpSupportCard';
 import { exportBackupToFile, restoreBackupFromFile, runAutoBackup } from '../src/services/backup';
 import { applyOtaUpdate, checkForAppUpdates, openApkDownload } from '../src/services/updates';
@@ -54,7 +56,10 @@ export default function Settings() {
   const [showPassword, setShowPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [activeSection, setActiveSection] = useState<'none' | 'cloud' | 'backup' | 'updates' | 'help'>('none');
+  const [activeSection, setActiveSection] = useState<'none' | 'prefs' | 'cloud' | 'backup' | 'updates' | 'help'>('none');
+  const [language, setLanguage] = useState<AppLanguage>('en');
+  const [savedPin, setSavedPin] = useState<string | null>(null);
+  const [pinInput, setPinInput] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState('');
   const [verifySource, setVerifySource] = useState<'emailjs' | 'supabase' | null>(null);
@@ -62,7 +67,14 @@ export default function Settings() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [loadedProfile, status] = await Promise.all([loadShopProfile(), getSyncStatus()]);
+      const [loadedProfile, status, lang, pin] = await Promise.all([
+        loadShopProfile(),
+        getSyncStatus(),
+        getAppLanguage(),
+        getAppLockPin(),
+      ]);
+      setLanguage(lang);
+      setSavedPin(pin);
       setProfile(loadedProfile);
       setSyncStatus(status);
     } catch {
@@ -350,6 +362,7 @@ export default function Settings() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
           {(
             [
+              { id: 'prefs', label: 'Preferences', icon: 'options-outline' },
               { id: 'cloud', label: 'Cloud & Sync', icon: 'cloud-outline' },
               { id: 'backup', label: 'Data Backup', icon: 'shield-checkmark-outline' },
               { id: 'updates', label: 'App Updates', icon: 'refresh-outline' },
@@ -382,6 +395,145 @@ export default function Settings() {
           })}
         </View>
 
+        {activeSection === 'prefs' && (
+          <View style={[s.card, { marginTop: 12 }]}>
+            <Text style={s.sectionTitle}>Preferences</Text>
+
+            <Text style={s.label}>Business Logo (for Invoice PDF)</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
+              {profile.logoUri ? (
+                <Image
+                  source={{ uri: profile.logoUri }}
+                  style={{ width: 48, height: 48, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border }}
+                  resizeMode="contain"
+                />
+              ) : null}
+              <TouchableOpacity
+                style={[s.outlineBtn, { flex: 1 }]}
+                onPress={async () => {
+                  try {
+                    const DocumentPicker = await import('expo-document-picker');
+                    const picked = await DocumentPicker.getDocumentAsync({
+                      type: ['image/*'],
+                      copyToCacheDirectory: true,
+                    });
+                    if (picked.canceled || !picked.assets?.length) return;
+                    const asset = picked.assets[0];
+                    const mime = asset.mimeType || 'image/png';
+                    let dataUri = '';
+                    if (Platform.OS === 'web') {
+                      const res = await fetch(asset.uri);
+                      const blob = await res.blob();
+                      dataUri = await new Promise<string>((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => resolve(String(reader.result || ''));
+                        reader.onerror = reject;
+                        reader.readAsDataURL(blob);
+                      });
+                    } else {
+                      const { File } = await import('expo-file-system');
+                      const file = new File(asset.uri);
+                      const b64 = await file.base64();
+                      dataUri = `data:${mime};base64,${b64}`;
+                    }
+                    const nextProfile = { ...profile, logoUri: dataUri };
+                    setProfile(nextProfile);
+                    await AsyncStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(nextProfile));
+                    Alert.alert('Logo saved', 'Your business logo will appear on every invoice PDF.');
+                  } catch (e: any) {
+                    Alert.alert('Logo upload failed', e?.message || 'Could not load selected image.');
+                  }
+                }}
+              >
+                <Text style={s.outlineText}>{profile.logoUri ? 'Change Logo' : 'Upload Logo'}</Text>
+              </TouchableOpacity>
+              {profile.logoUri ? (
+                <TouchableOpacity
+                  style={s.secondaryBtn}
+                  onPress={async () => {
+                    const nextProfile = { ...profile, logoUri: '' };
+                    setProfile(nextProfile);
+                    await AsyncStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(nextProfile));
+                  }}
+                >
+                  <Text style={s.secondaryText}>Remove</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            <Text style={[s.label, { marginTop: 14 }]}>App Language (English / हिन्दी / ਪੰਜਾਬੀ)</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.id}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 9,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: language === opt.id ? theme.colors.primaryDark : theme.colors.border,
+                    backgroundColor: language === opt.id ? theme.colors.primaryDark : theme.colors.background,
+                    alignItems: 'center',
+                  }}
+                  onPress={async () => {
+                    await setAppLanguage(opt.id);
+                    setLanguage(opt.id);
+                    Alert.alert('Language updated', 'Restart the app or switch tabs to see all labels updated.');
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: language === opt.id ? '#FFF' : theme.colors.text }}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={[s.label, { marginTop: 14 }]}>App Lock (4-Digit PIN)</Text>
+            <Text style={s.metaText}>
+              {savedPin ? 'PIN lock is ON. App asks for your 4-digit PIN on launch.' : 'Protect bills & reports with an optional 4-digit PIN.'}
+            </Text>
+            <View style={[s.row, { marginTop: 8 }]}>
+              <TextInput
+                style={[s.input, { flex: 1, marginBottom: 0 }]}
+                value={pinInput}
+                onChangeText={(v) => setPinInput(v.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Enter 4-digit PIN"
+                placeholderTextColor={theme.colors.muted}
+                keyboardType="number-pad"
+                maxLength={4}
+                secureTextEntry
+              />
+              <TouchableOpacity
+                style={s.button}
+                onPress={async () => {
+                  if (pinInput.length !== 4) {
+                    Alert.alert('4 digits required', 'Enter exactly 4 numbers for your App Lock PIN.');
+                    return;
+                  }
+                  await setAppLockPin(pinInput);
+                  setSavedPin(pinInput);
+                  setPinInput('');
+                  Alert.alert('PIN Saved', 'App Lock is now enabled.');
+                }}
+              >
+                <Text style={s.buttonText}>{savedPin ? 'Change' : 'Enable'}</Text>
+              </TouchableOpacity>
+              {savedPin ? (
+                <TouchableOpacity
+                  style={s.secondaryBtn}
+                  onPress={async () => {
+                    await setAppLockPin(null);
+                    setSavedPin(null);
+                    Alert.alert('PIN Removed', 'App Lock is now disabled.');
+                  }}
+                >
+                  <Text style={s.secondaryText}>Off</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        )}
+
         {activeSection === 'cloud' && (
         <View style={[s.card, { marginTop: 12 }]}>
           <Text style={s.sectionTitle}>Business Cloud Account</Text>
@@ -389,7 +541,6 @@ export default function Settings() {
             <View>
               <Text style={s.helper}>
                 Signed in as {syncStatus.email}
-                {'\n'}Shop ID: {syncStatus.shopId?.slice(0, 8)}... · {syncStatus.pendingCount} pending change(s)
               </Text>
               {syncStatus.lastSyncedAt && (
                 <Text style={s.metaText}>

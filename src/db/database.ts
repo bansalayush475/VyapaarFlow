@@ -71,5 +71,7 @@ export async function initializeDatabase() {
   try { await db.execAsync("ALTER TABLE sale_items ADD COLUMN unit TEXT NOT NULL DEFAULT 'pcs'"); } catch { /* Column already exists. */ }
   try { await db.execAsync("ALTER TABLE customers ADD COLUMN address TEXT NOT NULL DEFAULT ''"); } catch { /* Column already exists. */ }
   try { await db.execAsync("ALTER TABLE sales ADD COLUMN customer_address TEXT NOT NULL DEFAULT ''"); } catch { /* Column already exists. */ }
+  try { await db.execAsync("ALTER TABLE sales ADD COLUMN paid_amount REAL NOT NULL DEFAULT 0"); } catch { /* Column already exists. */ }
+  try { await db.execAsync("ALTER TABLE sales ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"); } catch { /* Column already exists. */ }
   return db;
 }

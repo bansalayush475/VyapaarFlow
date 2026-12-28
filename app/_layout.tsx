@@ -6,6 +6,8 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Ionicons } from '@expo/vector-icons';
 import { initializeDatabase } from '../src/db/database';
 import { theme } from '../src/constants/theme';
+import { getAppLanguage, STRINGS, type AppLanguage } from '../src/constants/i18n';
+import { getAppLockPin, PinLockGate } from '../src/components/PinLockGate';
 import { ShopAuthGate } from '../src/components/ShopAuthGate';
 import { DEFAULT_SHOP, loadShopProfile, type InvoiceShop } from '../src/services/invoice';
 import { runAutoBackup } from '../src/services/backup';
@@ -43,16 +45,23 @@ function RootLayoutInner() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [offlineApproved, setOfflineApproved] = useState(false);
   const [shopProfile, setShopProfile] = useState<InvoiceShop>(DEFAULT_SHOP);
+  const [language, setLanguage] = useState<AppLanguage>('en');
+  const [appPin, setAppPin] = useState<string | null>(null);
+  const [pinUnlocked, setPinUnlocked] = useState(false);
 
   const refreshGateState = useCallback(async () => {
-    const [status, profile, offline] = await Promise.all([
+    const [status, profile, offline, lang, pin] = await Promise.all([
       getSyncStatus(),
       loadShopProfile(),
       isOfflineModeApproved(),
+      getAppLanguage(),
+      getAppLockPin(),
     ]);
     setSyncStatus(status);
     setShopProfile(profile);
     setOfflineApproved(offline);
+    setLanguage(lang);
+    setAppPin(pin);
   }, []);
 
   useEffect(() => {
@@ -156,6 +165,17 @@ function RootLayoutInner() {
     );
   }
 
+  if (appPin && !pinUnlocked) {
+    return (
+      <PinLockGate
+        expectedPin={appPin}
+        language={language}
+        onUnlock={() => setPinUnlocked(true)}
+      />
+    );
+  }
+
+  const t = STRINGS[language] ?? STRINGS.en;
   const bottomPad = Math.max(insets.bottom, 8);
 
   return (
@@ -181,13 +201,13 @@ function RootLayoutInner() {
         },
       })}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="products" options={{ title: 'Products' }} />
-      <Tabs.Screen name="billing" options={{ title: 'Billing' }} />
-      <Tabs.Screen name="customers" options={{ title: 'Customers' }} />
-      <Tabs.Screen name="bills" options={{ title: 'Bills' }} />
-      <Tabs.Screen name="reports" options={{ title: 'Reports' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="index" options={{ title: t.tabHome }} />
+      <Tabs.Screen name="products" options={{ title: t.tabStock }} />
+      <Tabs.Screen name="billing" options={{ title: t.tabBill }} />
+      <Tabs.Screen name="customers" options={{ title: t.tabCustomers }} />
+      <Tabs.Screen name="bills" options={{ title: t.tabBills }} />
+      <Tabs.Screen name="reports" options={{ title: t.tabReports }} />
+      <Tabs.Screen name="settings" options={{ title: t.tabSettings }} />
     </Tabs>
   );
 }
