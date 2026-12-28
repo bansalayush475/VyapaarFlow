@@ -3,7 +3,7 @@
     "name": "VyapaarFlow",
     "slug": "vyapaarflow",
     "scheme": "vyapaarflow",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -17,7 +17,7 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.ayushbansal.vyapaarflow",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#233B29"

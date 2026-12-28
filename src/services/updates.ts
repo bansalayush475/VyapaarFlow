@@ -43,7 +43,7 @@ export async function checkForAppUpdates(): Promise<UpdateStatus> {
 
   if (supabase && Platform.OS === 'android') {
     try {
-      const currentVersion = Constants.expoConfig?.version ?? '1.0.1';
+      const currentVersion = Constants.expoConfig?.version ?? '1.0.2';
       const { data } = await supabase
         .from('developer_messages')
         .select('title, body')

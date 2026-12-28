@@ -721,7 +721,7 @@ export default function Settings() {
 
         {activeSection === 'updates' && (
         <View style={[s.card, { marginTop: 12 }]}>
-          <Text style={s.sectionTitle}>App Updates (v1.0.1)</Text>
+          <Text style={s.sectionTitle}>App Updates (v1.0.2)</Text>
           <Text style={s.metaText}>
             Check for instant over-the-air updates or newer APK releases. Billing works offline anytime.
           </Text>
@@ -745,7 +745,7 @@ export default function Settings() {
                     ]
                   );
                 } else {
-                  Alert.alert('Up to date', 'You are running the latest version of VyapaarFlow (v1.0.1).');
+                  Alert.alert('Up to date', 'You are running the latest version of VyapaarFlow (v1.0.2).');
                 }
               } catch {
                 Alert.alert('Offline', 'Connect to the internet to check for updates.');
