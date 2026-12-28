@@ -331,6 +331,94 @@ export async function cancelOrReturnSale(saleId: string, status: 'returned' | 'c
   });
 }
 
+/** Edit an existing invoice by replacing its line items, recalculating totals, and adjusting stock safely. */
+export async function updateSaleItems(
+  saleId: string,
+  newLines: CartLine[],
+  discount: number,
+  taxAmount: number
+): Promise<void> {
+  if (!newLines.length) throw new Error('An invoice must have at least one item. Use Cancel Bill to remove all items.');
+  const db = await getDb();
+  const stamp = now();
+  const subtotal = newLines.reduce((sum, l) => sum + l.product.sellingPrice * l.quantity, 0);
+  const safeDiscount = Math.max(0, Math.min(discount, subtotal));
+  const safeTax = Math.max(0, taxAmount);
+  const total = Math.max(0, subtotal - safeDiscount + safeTax);
+
+  if (!db) {
+    const [sales, saleItems, products] = await Promise.all([
+      readTable<Sale>('sales'),
+      readTable<StoredSaleItem>('saleItems'),
+      readTable<StoredProduct>('products'),
+    ]);
+    const target = sales.find((s) => s.id === saleId);
+    if (!target) throw new Error('Bill not found.');
+    const oldItems = saleItems.filter((item) => item.saleId === saleId);
+
+    const stockDelta = new Map<string, number>();
+    for (const item of oldItems) {
+      stockDelta.set(item.productId, (stockDelta.get(item.productId) ?? 0) + item.quantity);
+    }
+    for (const line of newLines) {
+      stockDelta.set(line.product.id, (stockDelta.get(line.product.id) ?? 0) - line.quantity);
+    }
+
+    const updatedProducts = products.map((p) => {
+      const delta = stockDelta.get(p.id);
+      return delta ? { ...p, stock: Math.max(0, p.stock + delta), updatedAt: stamp } : p;
+    });
+
+    const otherItems = saleItems.filter((item) => item.saleId !== saleId);
+    for (const line of newLines) {
+      otherItems.push({
+        id: id(),
+        saleId,
+        productId: line.product.id,
+        productName: line.product.name,
+        unit: line.product.unit || 'pcs',
+        quantity: line.quantity,
+        unitPrice: line.product.sellingPrice,
+        lineTotal: line.product.sellingPrice * line.quantity,
+      });
+    }
+
+    const nextSales = sales.map((s) =>
+      s.id === saleId ? { ...s, subtotal, discount: safeDiscount, tax: safeTax, total, synced: 0 } : s
+    );
+
+    await Promise.all([
+      writeTable('products', updatedProducts),
+      writeTable('saleItems', otherItems),
+      writeTable('sales', nextSales),
+    ]);
+    return;
+  }
+
+  await db.withTransactionAsync(async () => {
+    const oldItems = await db.getAllAsync<{ product_id: string; quantity: number }>(
+      'SELECT product_id, quantity FROM sale_items WHERE sale_id=?',
+      saleId
+    );
+    for (const item of oldItems) {
+      await db.runAsync('UPDATE products SET stock=stock+?, updated_at=? WHERE id=?', item.quantity, stamp, item.product_id);
+    }
+    await db.runAsync('DELETE FROM sale_items WHERE sale_id=?', saleId);
+    for (const line of newLines) {
+      await db.runAsync('UPDATE products SET stock=MAX(0, stock-?), updated_at=? WHERE id=?', line.quantity, stamp, line.product.id);
+      await db.runAsync(
+        'INSERT INTO sale_items(id,sale_id,product_id,product_name,unit,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?,?,?)',
+        id(), saleId, line.product.id, line.product.name, line.product.unit || 'pcs',
+        line.quantity, line.product.sellingPrice, line.product.sellingPrice * line.quantity
+      );
+    }
+    await db.runAsync(
+      'UPDATE sales SET subtotal=?, discount=?, tax=?, total=?, synced=0 WHERE id=?',
+      subtotal, safeDiscount, safeTax, total, saleId
+    );
+  });
+}
+
 export async function createSale(
   lines: CartLine[],
   customerName: string,

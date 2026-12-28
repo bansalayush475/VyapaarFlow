@@ -8,7 +8,7 @@ import { deleteProduct, listProducts, saveProduct } from '../src/db/repository';
 import type { Product } from '../src/types';
 import { theme } from '../src/constants/theme';
 import { getBusinessTypeConfig } from '../src/constants/businessTypes';
-import { formatQuantity, loadShopProfile } from '../src/services/invoice';
+import { formatQuantity, loadShopProfile, shareStockReportPdf } from '../src/services/invoice';
 import { tryBackgroundSync } from '../src/services/sync';
 
 const CATEGORIES = ['General', 'Grocery', 'Dairy', 'Snacks', 'Beverages', 'Other'];
@@ -167,8 +167,22 @@ export default function Products() {
                 <Text style={s.title}>Products</Text>
                 <Text style={s.sub}>{items.length} products in your shop</Text>
               </View>
-              <TouchableOpacity
-                style={s.addToggle}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  style={[s.addToggle, { backgroundColor: theme.colors.sageSoft, borderWidth: 1, borderColor: '#DCE5D5' }]}
+                  onPress={async () => {
+                    try {
+                      const shop = await loadShopProfile();
+                      await shareStockReportPdf(items, shop);
+                    } catch (e: any) {
+                      Alert.alert('Stock PDF failed', e?.message || 'Could not generate stock report PDF.');
+                    }
+                  }}
+                >
+                  <Text style={[s.addToggleText, { color: theme.colors.primaryDark }]}>PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.addToggle}
                 onPress={() => {
                   if (formOpen && !editingId) setFormOpen(false);
                   else {
@@ -180,6 +194,7 @@ export default function Products() {
                 <Ionicons name={formOpen ? 'close' : 'add'} size={18} color="#FFF" />
                 <Text style={s.addToggleText}>{formOpen ? 'Close' : 'Add Product'}</Text>
               </TouchableOpacity>
+              </View>
             </View>
 
             <TextInput

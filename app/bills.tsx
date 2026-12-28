@@ -19,9 +19,11 @@ import { theme } from '../src/constants/theme';
 import {
   cancelOrReturnSale,
   getSaleDetail,
+  listProducts,
   listSales,
   markSalePaid,
   recordPartialPayment,
+  updateSaleItems,
   type SaleDetail,
   type SaleHistoryItem,
 } from '../src/db/repository';
@@ -34,7 +36,7 @@ import {
   shareInvoiceOnWhatsApp,
 } from '../src/services/invoice';
 import { tryBackgroundSync } from '../src/services/sync';
-import type { Sale } from '../src/types';
+import type { CartLine, Product, Sale } from '../src/types';
 
 const money = (n: number) => `₹${Number(n || 0).toFixed(2)}`;
 const dateLabel = (value: string) =>
@@ -79,6 +81,12 @@ export default function BillsScreen() {
   const [payModalBill, setPayModalBill] = useState<SaleHistoryItem | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState<'cash' | 'upi' | 'card'>('cash');
+  const [editBill, setEditBill] = useState<SaleHistoryItem | null>(null);
+  const [editLines, setEditLines] = useState<CartLine[]>([]);
+  const [editProducts, setEditProducts] = useState<Product[]>([]);
+  const [editSearch, setEditSearch] = useState('');
+  const [editDiscount, setEditDiscount] = useState('0');
+  const [editTax, setEditTax] = useState('0');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -312,6 +320,20 @@ export default function BillsScreen() {
             )}
             {item.status !== 'returned' && item.status !== 'cancelled' && (
               <>
+                <Pressable
+                  onPress={async () => {
+                    const [detail, prods] = await Promise.all([getSaleDetail(item.id), listProducts()]);
+                    if (!detail) return;
+                    setEditBill(item);
+                    setEditLines(detail.lines.map((l) => ({ ...l })));
+                    setEditProducts(prods);
+                    setEditSearch('');
+                    setEditDiscount(String(detail.sale.discount ?? 0));
+                    setEditTax(String(detail.sale.tax ?? 0));
+                  }}
+                >
+                  <Text style={[styles.settleLink, { color: theme.colors.primaryDark }]}>Edit</Text>
+                </Pressable>
                 <Pressable onPress={() => confirmReturnOrCancel(item, 'returned')}>
                   <Text style={[styles.settleLink, { color: theme.colors.danger }]}>Return</Text>
                 </Pressable>
@@ -494,6 +516,138 @@ export default function BillsScreen() {
                 }}
               >
                 <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 13 }}>Save Payment</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={Boolean(editBill)} transparent animationType="slide" onRequestClose={() => setEditBill(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+            <Text style={styles.modalTitle}>Edit Invoice {editBill?.invoiceNo}</Text>
+            <Text style={styles.modalSub}>Adjust quantities, remove items, add more products, or cancel this bill.</Text>
+
+            <FlatList
+              data={editLines}
+              keyExtractor={(l, idx) => `${l.product.id}-${idx}`}
+              style={{ maxHeight: 200, marginTop: 8 }}
+              renderItem={({ item: line, index }) => (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: theme.colors.text }} numberOfLines={1}>{line.product.name}</Text>
+                    <Text style={{ fontSize: 11, color: theme.colors.muted }}>{money(line.product.sellingPrice)} / {line.product.unit || 'pcs'}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Pressable
+                      style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: theme.colors.sageSoft }}
+                      onPress={() => {
+                        const nextQty = Math.max(0.5, Number((line.quantity - (line.quantity <= 1 ? 0.5 : 1)).toFixed(2)));
+                        setEditLines((prev) => prev.map((l, i) => (i === index ? { ...l, quantity: nextQty } : l)));
+                      }}
+                    >
+                      <Text style={{ fontWeight: '800', color: theme.colors.primaryDark }}>−</Text>
+                    </Pressable>
+                    <Text style={{ fontSize: 12, fontWeight: '800', minWidth: 26, textAlign: 'center' }}>{formatQuantity(line.quantity)}</Text>
+                    <Pressable
+                      style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: theme.colors.sageSoft }}
+                      onPress={() => {
+                        const nextQty = Number((line.quantity + 1).toFixed(2));
+                        setEditLines((prev) => prev.map((l, i) => (i === index ? { ...l, quantity: nextQty } : l)));
+                      }}
+                    >
+                      <Text style={{ fontWeight: '800', color: theme.colors.primaryDark }}>＋</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setEditLines((prev) => prev.filter((_, i) => i !== index))}
+                      style={{ marginLeft: 4 }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            />
+
+            <TextInput
+              style={[styles.modalInput, { marginTop: 10 }]}
+              value={editSearch}
+              onChangeText={setEditSearch}
+              placeholder="Search product to add..."
+              placeholderTextColor={theme.colors.muted}
+            />
+            {editSearch.trim().length > 0 && (
+              <View style={{ maxHeight: 110, marginTop: 4 }}>
+                {editProducts
+                  .filter((p) => p.name.toLowerCase().includes(editSearch.toLowerCase()))
+                  .slice(0, 4)
+                  .map((p) => (
+                    <Pressable
+                      key={p.id}
+                      style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}
+                      onPress={() => {
+                        setEditLines((prev) => {
+                          const existing = prev.findIndex((l) => l.product.id === p.id);
+                          if (existing >= 0) {
+                            return prev.map((l, i) => (i === existing ? { ...l, quantity: l.quantity + 1 } : l));
+                          }
+                          return [...prev, { product: p, quantity: 1 }];
+                        });
+                        setEditSearch('');
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.colors.text }}>{p.name}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.colors.primaryDark }}>+ {money(p.sellingPrice)}</Text>
+                    </Pressable>
+                  ))}
+              </View>
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, color: theme.colors.muted, marginBottom: 2 }}>Discount (₹)</Text>
+                <TextInput style={styles.modalInput} value={editDiscount} onChangeText={setEditDiscount} keyboardType="decimal-pad" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, color: theme.colors.muted, marginBottom: 2 }}>Tax (₹)</Text>
+                <TextInput style={styles.modalInput} value={editTax} onChangeText={setEditTax} keyboardType="decimal-pad" />
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <Pressable style={[styles.modalCancel, { flex: 1, alignItems: 'center' }]} onPress={() => setEditBill(null)}>
+                <Text style={styles.modalCancelText}>Close</Text>
+              </Pressable>
+              <Pressable
+                style={{ flex: 1, backgroundColor: theme.colors.danger, borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}
+                onPress={() => {
+                  const target = editBill;
+                  setEditBill(null);
+                  if (target) confirmReturnOrCancel(target, 'cancelled');
+                }}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Cancel Bill</Text>
+              </Pressable>
+              <Pressable
+                style={{ flex: 1, backgroundColor: theme.colors.primaryDark, borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}
+                onPress={async () => {
+                  if (!editBill) return;
+                  try {
+                    await updateSaleItems(editBill.id, editLines, Number(editDiscount) || 0, Number(editTax) || 0);
+                    setDetails((prev) => {
+                      const next = { ...prev };
+                      delete next[editBill.id];
+                      return next;
+                    });
+                    setEditBill(null);
+                    await load();
+                    tryBackgroundSync();
+                    Alert.alert('Invoice Updated', `${editBill.invoiceNo} updated and stock adjusted.`);
+                  } catch (e: any) {
+                    Alert.alert('Update failed', e?.message || 'Could not update invoice.');
+                  }
+                }}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>Save</Text>
               </Pressable>
             </View>
           </View>

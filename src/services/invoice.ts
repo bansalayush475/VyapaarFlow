@@ -8,6 +8,7 @@ export const SHOP_STORAGE_KEY = 'dukaanease.shopProfile';
 export type InvoiceShop = {
   name: string; address: string; phone?: string; gstin?: string;
   bankName?: string; upiId?: string; accountNo?: string; ifsc?: string; pan?: string;
+  ownerName?: string; ownerPhone?: string; owner2Name?: string; owner2Phone?: string;
   defaultTaxPercent?: number; invoicePrefix?: string; termsText?: string; gstEnabled?: boolean;
   businessType?: string; logoUri?: string;
 };
@@ -106,6 +107,8 @@ export function buildInvoiceText(sale: Sale, lines: CartLine[], shop: InvoiceSho
   const parts = [
     `*${shopName}*`,
     shop.address && shop.address !== DEFAULT_SHOP.address ? shop.address : '',
+    shop.ownerName || shop.ownerPhone ? `Owner: ${[shop.ownerName, shop.ownerPhone].filter(Boolean).join(' · ')}` : '',
+    shop.owner2Name || shop.owner2Phone ? `Co-Owner: ${[shop.owner2Name, shop.owner2Phone].filter(Boolean).join(' · ')}` : '',
     shop.phone ? `Phone: ${shop.phone}` : '',
     shop.gstin ? `GSTIN: ${shop.gstin}` : '',
     '',
@@ -218,6 +221,8 @@ export function buildInvoiceHtml(
       ${shop.logoUri ? `<img src="${esc(shop.logoUri)}" style="max-height:46px;max-width:140px;object-fit:contain;margin-bottom:6px;" /><br/>` : ''}
       <h1>${esc(resolvedShopName)}</h1>
       <p>${esc(shop.address)}</p>
+      ${shop.ownerName || shop.ownerPhone ? `<p><b>Owner:</b> ${esc(shop.ownerName || '')}${shop.ownerName && shop.ownerPhone ? ' · ' : ''}${esc(shop.ownerPhone || '')}</p>` : ''}
+      ${shop.owner2Name || shop.owner2Phone ? `<p><b>Co-Owner:</b> ${esc(shop.owner2Name || '')}${shop.owner2Name && shop.owner2Phone ? ' · ' : ''}${esc(shop.owner2Phone || '')}</p>` : ''}
       ${shop.phone ? `<p>Phone: ${esc(shop.phone)}</p>` : ''}
       ${shop.gstin ? `<p>GSTIN: ${esc(shop.gstin)}</p>` : ''}
     </header>
@@ -624,4 +629,117 @@ export async function shareUdharReminderOnWhatsApp(
     return;
   }
   throw new Error('WhatsApp is not installed on this device.');
+}
+
+export type StockReportItem = {
+  name: string;
+  sku: string;
+  unit: string;
+  stock: number;
+  lowStockAt: number;
+  purchasePrice: number;
+  sellingPrice: number;
+};
+
+/** Render a full-page A4 Stock / Inventory report HTML for PDF export. */
+export function buildStockReportHtml(items: StockReportItem[], shop: InvoiceShop = DEFAULT_SHOP): string {
+  const shopName = shop.name && shop.name !== DEFAULT_SHOP.name ? shop.name : 'VyapaarFlow Store';
+  const generatedOn = formatInvoiceDate(new Date().toISOString());
+  const lowCount = items.filter((p) => p.stock <= p.lowStockAt).length;
+  const totalValue = items.reduce((sum, p) => sum + Math.max(0, p.stock) * p.sellingPrice, 0);
+
+  const rows = items.length
+    ? items
+        .map(
+          (p, i) => `
+          <tr${p.stock <= p.lowStockAt ? ' style="background:#fff4ec;"' : ''}>
+            <td class="center">${i + 1}</td>
+            <td>${esc(p.name)}${p.stock <= p.lowStockAt ? ' <b>(LOW)</b>' : ''}</td>
+            <td>${esc(p.sku.startsWith('AUTO-') ? '—' : p.sku)}</td>
+            <td class="right">${esc(formatQuantity(p.stock))} ${esc(p.unit)}</td>
+            <td class="right">${money(p.purchasePrice)}</td>
+            <td class="right">${money(p.sellingPrice)}</td>
+            <td class="right">${money(Math.max(0, p.stock) * p.sellingPrice)}</td>
+          </tr>`
+        )
+        .join('')
+    : '<tr><td colspan="7" class="center">No products in inventory</td></tr>';
+
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #1a241c; margin: 0; font-size: 11px; background: #fff; }
+  .sheet { border: 1.5px solid #233b29; padding: 16px; min-height: 272mm; display: flex; flex-direction: column; }
+  .header { border-bottom: 2px solid #233b29; padding-bottom: 10px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .header h1 { margin: 0 0 4px; font-size: 20px; color: #233b29; text-transform: uppercase; }
+  .header p { margin: 2px 0; color: #4a554c; font-size: 11px; }
+  .badge { background: #e8efe6; color: #233b29; padding: 6px 10px; border-radius: 6px; font-weight: 700; font-size: 11px; }
+  .grid { display: table; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 8px; margin: 0 -8px 12px; }
+  .kpi { display: table-cell; border: 1px solid #d5ddd6; border-radius: 8px; padding: 10px; background: #f8faf8; }
+  .kpi-lbl { font-size: 10px; color: #5b665d; font-weight: 700; text-transform: uppercase; }
+  .kpi-val { font-size: 16px; font-weight: 800; color: #1a241c; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+  th { background: #e8efe6; color: #233b29; text-align: left; padding: 6px 7px; border: 1px solid #cbd5cc; font-size: 10.5px; }
+  td { padding: 5px 7px; border: 1px solid #dce3dd; font-size: 10.5px; }
+  .right { text-align: right; }
+  .center { text-align: center; }
+  .footer { margin-top: auto; padding-top: 10px; border-top: 1px solid #d5ddd6; text-align: center; font-size: 10px; color: #5b665d; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <div>
+        <h1>${esc(shopName)}</h1>
+        <p>${esc(shop.address)}</p>
+        ${shop.ownerName || shop.ownerPhone ? `<p>Owner: ${esc([shop.ownerName, shop.ownerPhone].filter(Boolean).join(' · '))}</p>` : ''}
+      </div>
+      <div class="badge">STOCK REPORT<br/>Date: ${esc(generatedOn)}</div>
+    </div>
+    <div class="grid">
+      <div class="kpi"><div class="kpi-lbl">Total Products</div><div class="kpi-val">${items.length}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Low Stock Items</div><div class="kpi-val">${lowCount}</div></div>
+      <div class="kpi"><div class="kpi-lbl">Total Stock Value</div><div class="kpi-val">${money(totalValue)}</div></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th class="center" style="width:32px">#</th>
+          <th>Product Name</th>
+          <th>SKU</th>
+          <th class="right">Stock Qty</th>
+          <th class="right">Cost</th>
+          <th class="right">Rate</th>
+          <th class="right">Value</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="footer">Generated by VyapaarFlow · Offline-First Indian Retail Billing &amp; Inventory</div>
+  </div>
+</body>
+</html>`;
+}
+
+/** Generate and share/print the formatted Stock Report PDF. */
+export async function shareStockReportPdf(items: StockReportItem[], shop: InvoiceShop = DEFAULT_SHOP): Promise<void> {
+  const html = buildStockReportHtml(items, shop);
+  const safeName = `VyapaarFlow-Stock-Report-${new Date().toISOString().slice(0, 10)}`;
+  if (Platform.OS === 'web') {
+    const Print = await import('expo-print');
+    await Print.printAsync({ html });
+    return;
+  }
+  const { uri } = await prepareInvoicePdfFile(html, safeName);
+  const Sharing = await import('expo-sharing');
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Share Stock Report PDF' });
+    return;
+  }
+  const Print = await import('expo-print');
+  await Print.printAsync({ html });
 }

@@ -539,14 +539,21 @@ export default function Billing() {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={s.modalWhatsApp} onPress={handleSendWhatsApp} disabled={busyAction !== null}>
+            <TouchableOpacity style={s.modalWhatsApp} onPress={handleSharePdf} disabled={busyAction !== null}>
               <Ionicons name="logo-whatsapp" size={18} color="#FFF" />
               <Text style={s.modalPrimaryText}>
+                {busyAction === 'pdf' ? 'Preparing PDF...' : 'Share Invoice PDF to WhatsApp'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={s.modalPrint} onPress={handleSendWhatsApp} disabled={busyAction !== null}>
+              <Ionicons name="chatbubble-outline" size={18} color={theme.colors.primaryDark} />
+              <Text style={s.modalPrintText}>
                 {busyAction === 'wa'
                   ? 'Opening WhatsApp...'
                   : whatsAppInput.trim()
-                  ? `Send to WhatsApp (${whatsAppInput.trim()})`
-                  : 'Send via WhatsApp'}
+                  ? `Send Text to WhatsApp (${whatsAppInput.trim()})`
+                  : 'Send Text Summary on WhatsApp'}
               </Text>
             </TouchableOpacity>
 

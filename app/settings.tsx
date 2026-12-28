@@ -37,6 +37,10 @@ const fields: {
 }[] = [
   { key: 'name', label: 'Business name *', placeholder: 'Your business name' },
   { key: 'pan', label: 'Owner PAN number * (Mandatory)', placeholder: 'ABCDE1234F', autoCaps: 'characters', maxLength: 10 },
+  { key: 'ownerName', label: 'Owner 1 Name (shown on invoice)', placeholder: 'Owner full name' },
+  { key: 'ownerPhone', label: 'Owner 1 Mobile (10 digits)', placeholder: '10-digit mobile number', keyboardType: 'phone-pad', maxLength: 10 },
+  { key: 'owner2Name', label: 'Owner 2 Name (optional)', placeholder: 'Co-owner / Partner name' },
+  { key: 'owner2Phone', label: 'Owner 2 Mobile (optional, 10 digits)', placeholder: '10-digit mobile number', keyboardType: 'phone-pad', maxLength: 10 },
   { key: 'phone', label: 'Business mobile / phone * (10 digits)', placeholder: '10-digit business contact number', keyboardType: 'phone-pad', maxLength: 10 },
   { key: 'address', label: 'Business address *', placeholder: 'Street, village/city, PIN' },
   { key: 'gstin', label: 'GSTIN (optional)', placeholder: '15-character GSTIN', autoCaps: 'characters', maxLength: 15 },
