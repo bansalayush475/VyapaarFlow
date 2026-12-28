@@ -17,6 +17,8 @@ create table if not exists public.shops (
   updated_at timestamptz not null default now()
 );
 alter table public.shops add column if not exists owner_email text not null default '';
+alter table public.shops add column if not exists subscription_plan text not null default 'Free Plan';
+alter table public.shops add column if not exists subscription_valid_till text not null default '';
 alter table public.shops enable row level security;
 drop policy if exists "Shops manage own profile" on public.shops;
 create policy "Shops manage own profile" on public.shops

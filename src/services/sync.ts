@@ -306,6 +306,26 @@ export async function pullFromSupabase(): Promise<{ pulled: number; skipped: boo
             upiId: typeof meta.upi_id === 'string' ? meta.upi_id.trim() : localShop.upiId,
           }
         : localShop;
+
+    // Pull developer-managed subscription fields (read-only on device).
+    try {
+      const { data: subRow } = await supabase
+        .from('shops')
+        .select('subscription_plan, subscription_valid_till')
+        .eq('shop_id', shopId)
+        .maybeSingle();
+      if (subRow) {
+        if (typeof subRow.subscription_plan === 'string' && subRow.subscription_plan.trim()) {
+          effectiveProfile.subscriptionPlan = subRow.subscription_plan.trim();
+        }
+        if (typeof subRow.subscription_valid_till === 'string' && subRow.subscription_valid_till.trim()) {
+          effectiveProfile.subscriptionValidTill = subRow.subscription_valid_till.trim();
+        }
+      }
+    } catch {
+      /* Columns may not exist in older schemas yet. */
+    }
+
     if (effectiveProfile.name && effectiveProfile.name !== DEFAULT_SHOP.name) {
       await AsyncStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(effectiveProfile));
       await syncShopProfileToCloud(effectiveProfile).catch(() => {});

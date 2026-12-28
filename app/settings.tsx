@@ -51,8 +51,6 @@ const fields: {
   { key: 'invoicePrefix', label: 'Invoice series prefix (e.g. INV- or SK-)', placeholder: 'INV-', autoCaps: 'characters' },
   { key: 'invoiceStartNumber', label: 'Invoice starting number (e.g. 1 → 0001)', placeholder: '1', keyboardType: 'phone-pad' },
   { key: 'termsText', label: 'Invoice Terms & Conditions (fixed for every bill)', placeholder: DEFAULT_INVOICE_TERMS },
-  { key: 'subscriptionPlan', label: 'Subscription plan (saved record)', placeholder: 'e.g. Free / Pro Yearly' },
-  { key: 'subscriptionValidTill', label: 'Subscription valid till (DD-MM-YYYY)', placeholder: 'e.g. 31-12-2027' },
 ];
 
 export default function Settings() {
@@ -288,6 +286,38 @@ export default function Settings() {
         <Text style={s.kicker}>BUSINESS PROFILE & COMPLIANCE</Text>
         <Text style={s.title}>Business settings</Text>
         <Text style={s.sub}>Accurate business details & owner PAN are stored for invoices and records.</Text>
+
+        <View style={[s.card, { marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 1, color: theme.colors.muted }}>
+              YOUR PLAN
+            </Text>
+            <Text style={{ fontSize: 16, fontWeight: '900', color: theme.colors.primaryDark, marginTop: 2 }}>
+              {profile.subscriptionPlan?.trim() || 'Free Plan'}
+            </Text>
+            <Text style={s.metaText}>
+              {profile.subscriptionValidTill?.trim()
+                ? `Valid till: ${profile.subscriptionValidTill.trim()}`
+                : 'Managed by developer'}
+            </Text>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              backgroundColor: theme.colors.sageSoft,
+              borderWidth: 1,
+              borderColor: '#DCE5D5',
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 999,
+            }}
+          >
+            <Ionicons name="shield-checkmark" size={14} color={theme.colors.success} />
+            <Text style={{ fontSize: 11, fontWeight: '800', color: theme.colors.primaryDark }}>Active</Text>
+          </View>
+        </View>
 
         <View style={s.card}>
           <View style={s.panStatusRow}>
