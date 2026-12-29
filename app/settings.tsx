@@ -295,10 +295,8 @@ export default function Settings() {
             <Text style={{ fontSize: 16, fontWeight: '900', color: theme.colors.primaryDark, marginTop: 2 }}>
               {profile.subscriptionPlan?.trim() || 'Free Plan'}
             </Text>
-            <Text style={s.metaText}>
-              {profile.subscriptionValidTill?.trim()
-                ? `Valid till: ${profile.subscriptionValidTill.trim()}`
-                : 'Managed by developer'}
+            <Text style={[s.metaText, { marginTop: 4, fontWeight: '700', color: theme.colors.text }]}>
+              Plan Validity Till: {profile.subscriptionValidTill?.trim() || 'Lifetime / Free'}
             </Text>
           </View>
           <View
