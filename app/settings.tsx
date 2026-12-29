@@ -15,6 +15,7 @@ import { DEFAULT_INVOICE_TERMS, DEFAULT_SHOP, SHOP_STORAGE_KEY, loadShopProfile,
 import { isEmailJsOtpConfigured, sendEmailJsOtp, verifyEmailJsOtp } from '../src/services/emailOtp';
 import {
   getSyncStatus,
+  refreshSubscriptionFromCloud,
   resendVerificationEmail,
   signInShop,
   signOutShop,
@@ -82,6 +83,11 @@ export default function Settings() {
       setSavedPin(pin);
       setProfile(loadedProfile);
       setSyncStatus(status);
+      refreshSubscriptionFromCloud()
+        .then((fresh) => {
+          if (fresh) setProfile(fresh);
+        })
+        .catch(() => {});
     } catch {
       Alert.alert('Could not load settings');
     }

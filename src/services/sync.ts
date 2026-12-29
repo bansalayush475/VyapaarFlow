@@ -380,6 +380,38 @@ export async function syncWithCloud(): Promise<{ pushed: number; pulled: number 
   return { pushed: push.synced, pulled: pull.pulled };
 }
 
+/** Fetch the latest developer-managed subscription plan & validity from Supabase and cache locally. */
+export async function refreshSubscriptionFromCloud(): Promise<InvoiceShop | null> {
+  if (!supabase) return null;
+  try {
+    const { data: userData } = await supabase.auth.getUser();
+    const shopId = userData.user?.id;
+    if (!shopId) return null;
+    const { data: row } = await supabase
+      .from('shops')
+      .select('subscription_plan, subscription_valid_till')
+      .eq('shop_id', shopId)
+      .maybeSingle();
+    if (!row) return null;
+    const localShop = await loadShopProfile();
+    const updated: InvoiceShop = {
+      ...localShop,
+      subscriptionPlan:
+        typeof row.subscription_plan === 'string' && row.subscription_plan.trim()
+          ? row.subscription_plan.trim()
+          : localShop.subscriptionPlan,
+      subscriptionValidTill:
+        typeof row.subscription_valid_till === 'string'
+          ? row.subscription_valid_till.trim()
+          : localShop.subscriptionValidTill,
+    };
+    await AsyncStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(updated));
+    return updated;
+  } catch {
+    return null;
+  }
+}
+
 /** Sign in an existing shop owner account and sync their isolated shop data. */
 export async function signInShop(email: string, password: string) {
   if (!supabase) throw new Error('Cloud sync is not configured in .env yet.');
