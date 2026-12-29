@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -293,17 +294,23 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
           <View style={s.hero}>
             <View style={s.brandRow}>
               <View style={s.brandBadge}>
-                <Ionicons name="storefront" size={22} color={theme.colors.primaryDark} />
+                <Image
+                  source={require('../../assets/adaptive-icon.png')}
+                  style={{ width: 38, height: 38 }}
+                  resizeMode="contain"
+                />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.brandKicker}>{getCurrentGreeting()} · ONE-TIME SETUP</Text>
+                <View style={s.greetingPill}>
+                  <Text style={s.brandKicker}>{getCurrentGreeting()}</Text>
+                </View>
                 <Text style={s.brandName}>VyapaarFlow</Text>
               </View>
             </View>
             <Text style={s.heroSub}>
               {mode === 'complete-profile'
-                ? `Signed in as ${signedInEmail || 'your shop'}. Complete your mandatory PAN & shop details to continue.`
-                : 'Sign in once with accurate shop details and owner PAN for verified invoices & cloud backup.'}
+                ? `Signed in as ${signedInEmail || 'your business'}. Complete your mandatory PAN & business details to continue.`
+                : 'One-time secure setup with your business details & owner PAN for verified invoices and cloud backup.'}
             </Text>
           </View>
 
@@ -314,13 +321,13 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                   style={[s.tab, tab === 'signup' && s.tabActive]}
                   onPress={() => setTab('signup')}
                 >
-                  <Text style={[s.tabText, tab === 'signup' && s.tabTextActive]}>Register Business (Once)</Text>
+                  <Text style={[s.tabText, tab === 'signup' && s.tabTextActive]}>New Business</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[s.tab, tab === 'signin' && s.tabActive]}
                   onPress={() => setTab('signin')}
                 >
-                  <Text style={[s.tabText, tab === 'signin' && s.tabTextActive]}>Existing Business Login</Text>
+                  <Text style={[s.tabText, tab === 'signin' && s.tabTextActive]}>Sign In</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -359,7 +366,7 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
                 />
 
                 <View style={s.labelRow}>
-                  <Text style={s.label}>Shop Owner PAN Number *</Text>
+                  <Text style={s.label}>Business Owner PAN Number *</Text>
                   <Text style={[s.panHint, panOk ? s.panValid : undefined]}>
                     {pan.length === 0 ? 'Mandatory (ABCDE1234F)' : panOk ? 'Valid PAN ✓' : `${pan.length}/10 chars`}
                   </Text>
@@ -586,18 +593,19 @@ export function ShopAuthGate({ mode, initialProfile, signedInEmail, onComplete }
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background },
   scroll: { padding: 18, paddingBottom: 32 },
-  hero: { backgroundColor: theme.colors.primaryDark, borderRadius: 24, padding: 20, marginBottom: 16, ...theme.shadow },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  brandBadge: { width: 46, height: 46, borderRadius: 15, backgroundColor: theme.colors.sageSoft, alignItems: 'center', justifyContent: 'center' },
-  brandKicker: { fontSize: 10, fontWeight: '800', letterSpacing: 1.3, color: '#D7E3D2' },
-  brandName: { fontSize: 25, fontWeight: '900', color: '#FFFFFF', marginTop: 2 },
-  heroSub: { fontSize: 12, lineHeight: 18, color: '#E2E9DD', marginTop: 12 },
+  hero: { backgroundColor: theme.colors.primaryDeep, borderRadius: 24, padding: 20, marginBottom: 14, ...theme.shadow },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 13 },
+  brandBadge: { width: 52, height: 52, borderRadius: 17, backgroundColor: theme.colors.primaryDark, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  greetingPill: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, marginBottom: 4 },
+  brandKicker: { fontSize: 12, fontWeight: '800', letterSpacing: 0.3, color: '#D7EFE2' },
+  brandName: { fontSize: 26, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
+  heroSub: { fontSize: 12, lineHeight: 18, color: '#C2DEC9', marginTop: 12 },
   card: { backgroundColor: theme.colors.surface, borderRadius: 22, padding: 18, borderWidth: 1, borderColor: theme.colors.border, ...theme.shadow },
-  tabs: { flexDirection: 'row', backgroundColor: theme.colors.background, borderRadius: 12, padding: 4, marginBottom: 12, borderWidth: 1, borderColor: theme.colors.border },
-  tab: { flex: 1, paddingVertical: 10, borderRadius: 9, alignItems: 'center' },
-  tabActive: { backgroundColor: theme.colors.primaryDark },
-  tabText: { fontSize: 12, fontWeight: '700', color: theme.colors.muted },
-  tabTextActive: { color: '#FFF' },
+  tabs: { flexDirection: 'row', backgroundColor: theme.colors.surfaceAlt, borderRadius: 13, padding: 4, marginBottom: 14 },
+  tab: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
+  tabActive: { backgroundColor: theme.colors.primaryDark, ...theme.shadow },
+  tabText: { fontSize: 13, fontWeight: '700', color: theme.colors.muted },
+  tabTextActive: { color: '#FFF', fontWeight: '800' },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   label: { fontSize: 12, fontWeight: '700', color: theme.colors.text, marginTop: 10, marginBottom: 5 },
   panHint: { fontSize: 11, fontWeight: '700', color: theme.colors.warning, marginTop: 10 },

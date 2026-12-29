@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useState } from 'react';
-import { View, ActivityIndicator, Alert, Text, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, Alert, Text, StyleSheet, Image } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { initializeDatabase } from '../src/db/database';
@@ -134,12 +134,25 @@ function RootLayoutInner() {
   if (!ready || !syncStatus) {
     return (
       <View style={styles.splash}>
-        <View style={styles.splashIcon}>
-          <Ionicons name="storefront" size={34} color={theme.colors.primaryDark} />
+        <View style={styles.splashCenter}>
+          <View style={styles.splashGlow}>
+            <View style={styles.splashIcon}>
+              <Image
+                source={require('../assets/adaptive-icon.png')}
+                style={{ width: 64, height: 64 }}
+                resizeMode="contain"
+              />
+            </View>
+          </View>
+          <Text style={styles.splashTitle}>VyapaarFlow</Text>
+          <Text style={styles.splashSub}>Smart Billing · Inventory · Cloud Sync</Text>
+          <ActivityIndicator color="#DCEFE3" size="small" style={{ marginTop: 26 }} />
+          <Text style={styles.splashHint}>Preparing your business workspace...</Text>
         </View>
-        <Text style={styles.splashTitle}>VyapaarFlow</Text>
-        <Text style={styles.splashSub}>Preparing your retail workspace...</Text>
-        <ActivityIndicator color={theme.colors.primaryDark} style={{ marginTop: 18 }} />
+        <View style={styles.splashFoot}>
+          <Ionicons name="shield-checkmark-outline" size={14} color="#9AC4AC" />
+          <Text style={styles.splashFootText}>Offline-first · Secure &amp; Fast</Text>
+        </View>
       </View>
     );
   }
@@ -248,8 +261,13 @@ function RootLayoutInner() {
 }
 
 const styles = StyleSheet.create({
-  splash: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.background, padding: 24 },
-  splashIcon: { width: 72, height: 72, borderRadius: 24, backgroundColor: theme.colors.sageSoft, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#DCE5D5' },
-  splashTitle: { fontSize: 26, fontWeight: '900', color: theme.colors.primaryDark, marginTop: 14 },
-  splashSub: { fontSize: 12, color: theme.colors.muted, marginTop: 6 },
+  splash: { flex: 1, backgroundColor: theme.colors.primaryDeep, padding: 28, justifyContent: 'space-between', alignItems: 'center' },
+  splashCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  splashGlow: { width: 112, height: 112, borderRadius: 34, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  splashIcon: { width: 84, height: 84, borderRadius: 26, backgroundColor: theme.colors.primaryDark, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center', ...theme.shadow },
+  splashTitle: { fontSize: 30, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
+  splashSub: { fontSize: 12.5, color: '#B8D8C6', fontWeight: '600', marginTop: 6, letterSpacing: 0.3 },
+  splashHint: { fontSize: 11.5, color: '#8CB49E', marginTop: 10 },
+  splashFoot: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 14 },
+  splashFootText: { fontSize: 11.5, color: '#9AC4AC', fontWeight: '600', letterSpacing: 0.2 },
 });
