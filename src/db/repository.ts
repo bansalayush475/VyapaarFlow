@@ -681,6 +681,8 @@ export async function getReportsSummary(): Promise<ReportsSummary> {
     sales = sRows.map((r) => ({
       id: r.id, invoiceNo: r.invoice_no, customerId: r.customer_id, customerName: r.customer_name,
       subtotal: r.subtotal, discount: r.discount, tax: r.tax, total: r.total,
+      paidAmount: r.paid_amount ?? 0,
+      status: (r.status === 'returned' || r.status === 'cancelled' ? r.status : 'active'),
       paymentMode: r.payment_mode, createdAt: r.created_at, synced: r.synced,
     }));
     products = pRows.map((r) => ({
@@ -691,7 +693,7 @@ export async function getReportsSummary(): Promise<ReportsSummary> {
     items = iRows.map((r) => ({ productId: r.product_id, productName: r.product_name, quantity: r.quantity, lineTotal: r.line_total }));
   }
 
-  let todayTotal = 0, todayCount = 0, weekTotal = 0, weekCount = 0, monthTotal = 0, monthCount = 0, allTimeTotal = 0;
+  let todayTotal = 0, todayCount = 0, weekTotal = 0, weekCount = 0, monthTotal = 0, monthCount = 0, allTimeTotal = 0, allTimeCount = 0, creditDueTotal = 0;
   const modes: Record<Sale['paymentMode'], { count: number; total: number }> = {
     cash: { count: 0, total: 0 },
     upi: { count: 0, total: 0 },
@@ -699,13 +701,18 @@ export async function getReportsSummary(): Promise<ReportsSummary> {
     credit: { count: 0, total: 0 },
   };
   for (const s of sales) {
+    if (s.status === 'cancelled' || s.status === 'returned') continue;
     allTimeTotal += s.total;
+    allTimeCount++;
     if (s.createdAt >= todayIso) { todayTotal += s.total; todayCount++; }
     if (s.createdAt >= weekIso) { weekTotal += s.total; weekCount++; }
     if (s.createdAt >= monthIso) { monthTotal += s.total; monthCount++; }
     if (modes[s.paymentMode]) {
       modes[s.paymentMode].count++;
       modes[s.paymentMode].total += s.total;
+    }
+    if (s.paymentMode === 'credit') {
+      creditDueTotal += Math.max(0, s.total - (s.paidAmount ?? 0));
     }
   }
 
@@ -733,8 +740,8 @@ export async function getReportsSummary(): Promise<ReportsSummary> {
     monthTotal,
     monthCount,
     allTimeTotal,
-    allTimeCount: sales.length,
-    creditDueTotal: modes.credit.total,
+    allTimeCount,
+    creditDueTotal,
     estimatedProfit,
     hasCostData,
     paymentBreakdown: (['cash', 'upi', 'card', 'credit'] as const).map((mode) => ({ mode, ...modes[mode] })),

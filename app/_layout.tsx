@@ -226,9 +226,23 @@ function RootLayoutInner() {
       <Tabs.Screen name="billing" options={{ title: t.tabBill }} />
       <Tabs.Screen name="bills" options={{ title: t.tabBills }} />
       <Tabs.Screen name="settings" options={{ title: t.tabSettings }} />
-      {/* Secondary screens kept accessible via Home quick actions & overview cards */}
-      <Tabs.Screen name="customers" options={{ href: null }} />
-      <Tabs.Screen name="reports" options={{ href: null }} />
+      {/* Secondary screens hidden from bottom bar (still navigable via router.push) */}
+      <Tabs.Screen
+        name="customers"
+        options={{
+          title: t.tabCustomers,
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: 'none' },
+        }}
+      />
+      <Tabs.Screen
+        name="reports"
+        options={{
+          title: t.tabReports,
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: 'none' },
+        }}
+      />
     </Tabs>
   );
 }
