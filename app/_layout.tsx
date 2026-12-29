@@ -24,9 +24,9 @@ import {
 const icons: Record<string, { active: keyof typeof Ionicons.glyphMap; inactive: keyof typeof Ionicons.glyphMap }> = {
   index: { active: 'home', inactive: 'home-outline' },
   products: { active: 'cube', inactive: 'cube-outline' },
-  billing: { active: 'receipt', inactive: 'receipt-outline' },
+  billing: { active: 'add-circle', inactive: 'add-circle-outline' },
   customers: { active: 'people', inactive: 'people-outline' },
-  bills: { active: 'documents', inactive: 'documents-outline' },
+  bills: { active: 'document-text', inactive: 'document-text-outline' },
   reports: { active: 'bar-chart', inactive: 'bar-chart-outline' },
   settings: { active: 'settings', inactive: 'settings-outline' },
 };
@@ -186,28 +186,49 @@ function RootLayoutInner() {
         tabBarActiveTintColor: theme.colors.primaryDark,
         tabBarInactiveTintColor: theme.colors.muted,
         tabBarStyle: {
-          height: 58 + bottomPad,
+          height: 62 + bottomPad,
           paddingTop: 6,
           paddingBottom: bottomPad,
           backgroundColor: theme.colors.surface,
+          borderTopWidth: 1,
           borderTopColor: theme.colors.border,
-          elevation: 12,
+          elevation: 10,
         },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
+        tabBarLabelStyle: { fontSize: 10.5, fontWeight: '800', marginTop: 1 },
         tabBarIcon: ({ color, size, focused }) => {
           const pair = icons[route.name];
           const iconName = pair ? (focused ? pair.active : pair.inactive) : 'ellipse-outline';
-          return <Ionicons name={iconName} size={size} color={typeof color === 'string' ? color : theme.colors.muted} />;
+          const isBill = route.name === 'billing';
+          const iconSize = isBill ? size + 5 : size;
+          return (
+            <View
+              style={{
+                paddingHorizontal: focused ? 14 : 6,
+                paddingVertical: 3,
+                borderRadius: 999,
+                backgroundColor: focused ? theme.colors.sageSoft : 'transparent',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons
+                name={iconName}
+                size={iconSize}
+                color={isBill && focused ? theme.colors.primaryDark : typeof color === 'string' ? color : theme.colors.muted}
+              />
+            </View>
+          );
         },
       })}
     >
       <Tabs.Screen name="index" options={{ title: t.tabHome }} />
       <Tabs.Screen name="products" options={{ title: t.tabStock }} />
       <Tabs.Screen name="billing" options={{ title: t.tabBill }} />
-      <Tabs.Screen name="customers" options={{ title: t.tabCustomers }} />
       <Tabs.Screen name="bills" options={{ title: t.tabBills }} />
-      <Tabs.Screen name="reports" options={{ title: t.tabReports }} />
       <Tabs.Screen name="settings" options={{ title: t.tabSettings }} />
+      {/* Secondary screens kept accessible via Home quick actions & overview cards */}
+      <Tabs.Screen name="customers" options={{ href: null }} />
+      <Tabs.Screen name="reports" options={{ href: null }} />
     </Tabs>
   );
 }
