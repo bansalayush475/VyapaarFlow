@@ -145,6 +145,22 @@ export default function Dashboard() {
               <Text style={styles.historyButtonText}>Bills</Text>
             </TouchableOpacity>
           </View>
+          <View style={[styles.heroActions, { marginTop: 10 }]}>
+            <TouchableOpacity
+              style={[styles.historyButton, { flex: 1, paddingHorizontal: 12 }]}
+              onPress={() => router.push('/customers')}
+            >
+              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.historyButtonText}>Customers</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.historyButton, { flex: 1, paddingHorizontal: 12 }]}
+              onPress={() => router.push('/reports')}
+            >
+              <Ionicons name="bar-chart-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.historyButtonText}>Daily Report</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <Text style={styles.sectionTitle}>Business overview</Text>

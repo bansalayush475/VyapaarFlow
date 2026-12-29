@@ -86,6 +86,23 @@ export default function Customers() {
         ListHeaderComponent={
           <View>
             <View style={s.headerRow}>
+              <TouchableOpacity
+                onPress={() => router.push('/')}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 12,
+                  backgroundColor: theme.colors.surface,
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginRight: 10,
+                }}
+                accessibilityLabel="Back to Home"
+              >
+                <Ionicons name="arrow-back" size={20} color={theme.colors.text} />
+              </TouchableOpacity>
               <View style={{ flex: 1 }}>
                 <Text style={s.kicker}>PEOPLE WHO SHOP WITH YOU</Text>
                 <Text style={s.title}>Customers</Text>

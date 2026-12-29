@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Share, Alert } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
 import { getReportsSummary, type ReportsSummary } from '../src/db/repository';
 import { formatQuantity, loadShopProfile, shareReportPdf } from '../src/services/invoice';
@@ -9,6 +10,7 @@ import { formatQuantity, loadShopProfile, shareReportPdf } from '../src/services
 const money = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export default function Reports() {
+  const router = useRouter();
   const [summary, setSummary] = useState<ReportsSummary | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -40,16 +42,19 @@ export default function Reports() {
     await Share.share({ title: `${shop.name} Report`, message: lines.join('\n') });
   };
 
-  const handleExportReportPdf = async () => {
+  const handleExportReportPdf = async (mode: 'today' | 'all' = 'all') => {
     if (!summary) return;
     try {
       const shop = await loadShopProfile();
+      const isToday = mode === 'today';
+      const total = isToday ? summary.todayTotal : summary.allTimeTotal;
+      const count = isToday ? summary.todayCount : summary.allTimeCount;
       await shareReportPdf(
         {
-          periodLabel: 'All Time',
-          totalSales: summary.allTimeTotal,
-          billCount: summary.allTimeCount,
-          averageBill: summary.allTimeCount ? summary.allTimeTotal / summary.allTimeCount : 0,
+          periodLabel: isToday ? 'Today' : 'All Time',
+          totalSales: total,
+          billCount: count,
+          averageBill: count ? total / count : 0,
           creditDueTotal: summary.creditDueTotal,
           estimatedProfit: summary.estimatedProfit,
           hasCostData: summary.hasCostData,
@@ -80,19 +85,39 @@ export default function Reports() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         <View style={s.headRow}>
+          <TouchableOpacity
+            onPress={() => router.push('/')}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              backgroundColor: theme.colors.surface,
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginRight: 10,
+            }}
+            accessibilityLabel="Back to Home"
+          >
+            <Ionicons name="arrow-back" size={20} color={theme.colors.text} />
+          </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={s.kicker}>KNOW YOUR BUSINESS</Text>
             <Text style={s.title}>Reports</Text>
             <Text style={s.sub}>Sales, Udhar due, profit estimates, and inventory value.</Text>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity style={s.shareSummaryBtn} onPress={handleExportReportPdf}>
-              <Text style={s.shareSummaryText}>PDF</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={s.shareSummaryBtn} onPress={handleShareReport}>
-              <Text style={s.shareSummaryText}>Share</Text>
-            </TouchableOpacity>
-          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+          <TouchableOpacity style={[s.shareSummaryBtn, { flex: 1, alignItems: 'center' }]} onPress={() => handleExportReportPdf('today')}>
+            <Text style={s.shareSummaryText}>Today PDF</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[s.shareSummaryBtn, { flex: 1, alignItems: 'center' }]} onPress={() => handleExportReportPdf('all')}>
+            <Text style={s.shareSummaryText}>Full PDF</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[s.shareSummaryBtn, { flex: 1, alignItems: 'center' }]} onPress={handleShareReport}>
+            <Text style={s.shareSummaryText}>Share</Text>
+          </TouchableOpacity>
         </View>
 
         <View style={s.grid}>

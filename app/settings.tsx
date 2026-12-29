@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Switch, Image, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../src/constants/theme';
@@ -54,6 +54,7 @@ const fields: {
 ];
 
 export default function Settings() {
+  const router = useRouter();
   const [profile, setProfile] = useState<InvoiceShop>(DEFAULT_SHOP);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [email, setEmail] = useState('');
@@ -397,6 +398,40 @@ export default function Settings() {
         </View>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+          <TouchableOpacity
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: '#DCE5D5',
+              backgroundColor: theme.colors.sageSoft,
+            }}
+            onPress={() => router.push('/customers')}
+          >
+            <Ionicons name="people-outline" size={16} color={theme.colors.primaryDark} />
+            <Text style={{ fontSize: 12, fontWeight: '800', color: theme.colors.primaryDark }}>Customers</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: '#DCE5D5',
+              backgroundColor: theme.colors.sageSoft,
+            }}
+            onPress={() => router.push('/reports')}
+          >
+            <Ionicons name="bar-chart-outline" size={16} color={theme.colors.primaryDark} />
+            <Text style={{ fontSize: 12, fontWeight: '800', color: theme.colors.primaryDark }}>Reports</Text>
+          </TouchableOpacity>
           {(
             [
               { id: 'prefs', label: 'Preferences', icon: 'options-outline' },
